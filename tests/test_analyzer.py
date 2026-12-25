@@ -67,6 +67,44 @@ export class OrderManager {}
         self.assertIn("fetchUsers", names)
         self.assertIn("OrderManager", names)
 
+    def test_js_ts_parameter_extraction_handles_nested_signatures(self):
+        code = '''
+export function invoke(
+    callback: (event: Event, options: { enabled: boolean }) => Result,
+    config: Map<string, { enabled: boolean }>,
+    retries = schedule(1, 2),
+    mode = choose ? left : right
+) { return callback; }
+
+export const run = (
+    callback: (event: Event) => Result,
+    config: Map<string, number> = new Map(),
+    retries = schedule(1, 2)
+) => callback;
+
+export class Runner {
+    execute(
+        callback: (event: Event) => Result,
+        options: { left: number, right: string },
+        retry = schedule(1, 2)
+    ) { return callback; }
+}
+'''
+        symbols = {symbol.name: symbol for symbol in CodeAnalyzer.analyze_file("api.ts", code).symbols}
+
+        self.assertEqual(
+            symbols["invoke"].parameters,
+            ["callback", "config", "retries = schedule(1, 2)", "mode = choose ? left : right"],
+        )
+        self.assertEqual(
+            symbols["run"].parameters,
+            ["callback", "config", "retries = schedule(1, 2)"],
+        )
+        self.assertEqual(
+            symbols["Runner.execute"].parameters,
+            ["callback", "options", "retry = schedule(1, 2)"],
+        )
+
     def test_secret_detection(self):
         stripe_key = "sk_" + "live_" + "123456789012345678901234"
         code = f"""

@@ -5,7 +5,7 @@ import re
 from typing import List, Optional, Tuple
 
 from .models import FileAnalysis, SymbolInfo
-from .parser_utils import mask_noncode
+from .parser_utils import mask_noncode, split_parameters
 
 
 class JavaScriptTypeScriptParser:
@@ -105,6 +105,42 @@ class JavaScriptTypeScriptParser:
             return " ".join(look_accum)
         return " ".join(accum)
 
+    @staticmethod
+    def _balanced_parameters(signature: str, match: re.Match, group: int) -> str:
+        """Recover the complete parameter list when nested calls/types contain `)`."""
+        start = match.start(group) - 1
+        if start < 0 or signature[start] != "(":
+            return match.group(group) or ""
+        depth = 0
+        for end in range(start, len(signature)):
+            if signature[end] == "(":
+                depth += 1
+            elif signature[end] == ")":
+                depth -= 1
+                if depth == 0:
+                    return signature[start + 1:end]
+        return match.group(group) or ""
+
+    @staticmethod
+    def _parameter_name(parameter: str) -> str:
+        """Keep a parameter binding while omitting a top-level TypeScript type."""
+        depth = 0
+        has_default = False
+        for index, char in enumerate(parameter):
+            if char in "([{<":
+                depth += 1
+            elif char in ")]}>" and depth:
+                depth -= 1
+            elif char == "=" and depth == 0:
+                has_default = True
+            elif char == ":" and depth == 0 and not has_default:
+                return parameter[:index].strip()
+        return parameter.strip()
+
+    @classmethod
+    def _extract_parameter_names(cls, raw_params: str) -> List[str]:
+        return [cls._parameter_name(param) for param in split_parameters(raw_params) if param.strip()]
+
     @classmethod
     def _extract_functions_and_methods(
         cls, line: str, merged_sig: str, idx: int, current_class: Optional[str], analysis: FileAnalysis
@@ -114,8 +150,8 @@ class JavaScriptTypeScriptParser:
             if m_meth:
                 meth_name = m_meth.group(1)
                 if meth_name not in ("if", "for", "while", "switch", "catch", "return"):
-                    raw_params = m_meth.group(2)
-                    params = [p.split(":")[0].strip() for p in raw_params.split(",") if p.strip()]
+                    raw_params = cls._balanced_parameters(merged_sig, m_meth, 2)
+                    params = cls._extract_parameter_names(raw_params)
                     is_private = "private " in line or meth_name.startswith("#")
                     analysis.symbols.append(
                         SymbolInfo(
@@ -131,8 +167,8 @@ class JavaScriptTypeScriptParser:
         m_func = cls.FUNC_REGEX.search(merged_sig)
         if m_func:
             name = m_func.group(1)
-            raw_params = m_func.group(2)
-            params = [p.split(":")[0].strip() for p in raw_params.split(",") if p.strip()]
+            raw_params = cls._balanced_parameters(merged_sig, m_func, 2)
+            params = cls._extract_parameter_names(raw_params)
             analysis.symbols.append(
                 SymbolInfo(
                     name=name,
@@ -147,8 +183,12 @@ class JavaScriptTypeScriptParser:
         m_arrow = cls.ARROW_FUNC_REGEX.search(merged_sig)
         if m_arrow:
             name = m_arrow.group(1)
-            raw_params = m_arrow.group(2) or m_arrow.group(3) or ""
-            params = [p.split(":")[0].strip() for p in raw_params.split(",") if p.strip()]
+            param_group = 2 if m_arrow.group(2) is not None else 3
+            if param_group == 2:
+                raw_params = cls._balanced_parameters(merged_sig, m_arrow, param_group)
+            else:
+                raw_params = m_arrow.group(3) or ""
+            params = cls._extract_parameter_names(raw_params)
             analysis.symbols.append(
                 SymbolInfo(
                     name=name,
