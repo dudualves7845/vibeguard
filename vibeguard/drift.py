@@ -48,6 +48,9 @@ class DriftReport:
     baseline_files_count: int = 0
     baseline_symbols_count: int = 0
 
+    status: str = ""
+    coverage: Dict[str, Any] = field(default_factory=dict)
+
     def to_dict(self) -> Dict[str, Any]:
         return report_to_dict(self)
 
@@ -107,18 +110,21 @@ class DriftEngine:
 
         self._evaluate_current_intrinsics(current, local_packages, findings)
 
+        from .drift_serialization import audit_metadata
+        status, coverage = audit_metadata(current, baseline, file_filter, self.config, findings)
         critical_count = sum(1 for f in findings if f.severity == "critical")
         error_count = sum(1 for f in findings if f.severity == "error")
         warning_count = sum(1 for f in findings if f.severity == "warning")
         has_blocking = (critical_count > 0) or (error_count > 0)
 
         return DriftReport(
+            status=status, coverage=coverage,
             total_findings=len(findings),
             critical_count=critical_count,
             error_count=error_count,
             warning_count=warning_count,
             findings=findings,
-            has_blocking_errors=has_blocking,
+            has_blocking_errors=has_blocking or status == "INCOMPLETE",
             has_baseline=baseline is not None,
             baseline_timestamp=baseline.timestamp if baseline else None,
             baseline_files_count=baseline.total_files if baseline else 0,

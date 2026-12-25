@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 import fnmatch
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath, PurePosixPath
 import tempfile
 import time
 from typing import Dict, List, Optional, Set, Tuple
@@ -21,8 +21,12 @@ class ProjectSnapshot:
     total_files: int
     files: Dict[str, Dict]  # rel_path -> serialized FileAnalysis
 
+    discovered: int = 0
+    ignored: int = 0
+
     def to_dict(self) -> Dict:
         return {
+            "schema_version": 2,
             "timestamp": self.timestamp,
             "total_files": self.total_files,
             "files": self.files,
@@ -32,36 +36,86 @@ class ProjectSnapshot:
     def from_dict(cls, data: Dict) -> "ProjectSnapshot":
         if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
             raise ValueError("Invalid baseline: 'files' must be an object")
+        version = data.get("schema_version", 1)
+        if type(version) is not int or version not in (1, 2):
+            raise ValueError("Unsupported baseline version")
+        if data.get("total_files", len(data["files"])) != len(data["files"]):
+            raise ValueError("Inconsistent baseline file count")
+        files = {}
+        seen = set()
         for path, info in data["files"].items():
-            if not isinstance(path, str) or Path(path).is_absolute() or ".." in Path(path).parts:
-                raise ValueError("Invalid baseline file path")
+            path = _baseline_path(path, version, seen)
             if not isinstance(info, dict) or not isinstance(info.get("symbols", []), list):
                 raise ValueError("Invalid baseline file metadata")
+            files[path] = dict(info, path=path)
             for symbol in info.get("symbols", []):
-                if not isinstance(symbol, dict) or not isinstance(symbol.get("name"), str):
+                if not isinstance(symbol, dict) or not isinstance(symbol.get("name"), str) or not symbol.get("kind"):
                     raise ValueError("Invalid baseline symbol metadata")
         return cls(
             timestamp=data.get("timestamp", 0.0),
-            total_files=data.get("total_files", 0),
-            files=data.get("files", {}),
+            total_files=len(files),
+            files=files,
         )
+
+
+def _baseline_path(path, version, seen):
+    if not isinstance(path, str):
+        raise ValueError("Invalid baseline path")
+    if version == 1 and "\\" in path:
+        path = PureWindowsPath(path).as_posix()
+    key = os.path.normcase(path)
+    if (not path or path == "." or PureWindowsPath(path).drive or
+            (os.name == "nt" and "\\" in path) or path.startswith("/") or
+            ".." in PurePosixPath(path).parts or PurePosixPath(path).as_posix() != path or key in seen):
+        raise ValueError(f"Invalid or colliding baseline path: {path}")
+    seen.add(key)
+    return path
+
+
+def load_reference(data, root):
+    snapshot = ProjectSnapshot.from_dict(data)
+    if data.get("schema_version", 1) == 1 and os.name != "nt":
+        for path in data["files"]:
+            if "\\" in path and (root / path).exists():
+                raise ValueError("Ambiguous legacy path, review literal backslash before migration")
+    return snapshot
+
+
+class AnalysisError(ValueError):
+    """Operational failure with a machine-readable partial coverage report."""
+
+    def __init__(self, path, phase, cause):
+        super().__init__(f"Cannot analyze protected file {path}: {cause}")
+        self.coverage = {"read_errors": int(phase == "read"), "parser_errors": int(phase == "parser")}
 
 
 def _analyze_single_file(args: Tuple[Path, Path]) -> Optional[Tuple[str, Dict]]:
     """Helper for concurrent file analysis."""
     root_dir, filepath = args
+    phase = "read"
     try:
-        rel_path = str(filepath.relative_to(root_dir))
+        rel_path = filepath.relative_to(root_dir).as_posix()
+        _check_local(root_dir, filepath)
         try:
             content = filepath.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             content = filepath.read_text(encoding="latin-1")
 
+        phase = "parser"
         analysis = CodeAnalyzer.analyze_file(rel_path, content)
         data = asdict(analysis)
         return rel_path, data
     except Exception as exc:
-        raise ValueError(f"Cannot analyze protected file {filepath}: {exc}") from exc
+        raise AnalysisError(filepath, phase, exc) from exc
+
+
+def _check_local(root, path):
+    if path.is_symlink() or path.resolve() != path or root not in path.parents:
+        raise ValueError(f"Unsafe project link: {path}")
+
+
+def _scan_error(error):
+    raise error
 
 
 class SnapshotEngine:
@@ -75,8 +129,12 @@ class SnapshotEngine:
     def scan_files(self) -> List[Path]:
         """Finds all files in repo matching protected patterns and not ignored."""
         found = []
-        for root, dirs, files in os.walk(self.root_dir):
-            rel_root = os.path.relpath(root, self.root_dir)
+        if not self.root_dir.is_dir():
+            raise ValueError("Project directory unavailable")
+        self.discovered = 0
+        for root, dirs, files in os.walk(self.root_dir, onerror=_scan_error):
+            self.discovered += len(files)
+            rel_root = Path(root).relative_to(self.root_dir).as_posix()
             if rel_root == ".":
                 rel_root = ""
 
@@ -84,16 +142,18 @@ class SnapshotEngine:
             dirs[:] = [
                 d for d in dirs
                 if not any(
-                    fnmatch.fnmatch(os.path.join(rel_root, d), pat.rstrip("/*"))
+                    fnmatch.fnmatch((Path(rel_root) / d).as_posix(), pat.rstrip("/*"))
                     or fnmatch.fnmatch(d, pat.rstrip("/*"))
-                    or fnmatch.fnmatch(os.path.join(rel_root, d) + "/*", pat)
+                    or fnmatch.fnmatch((Path(rel_root) / d).as_posix() + "/*", pat)
                     or fnmatch.fnmatch(d, pat)
                     for pat in self.config.ignored_paths
                 )
             ]
 
+            for directory in dirs:
+                _check_local(self.root_dir, Path(root) / directory)
             for file in files:
-                rel_path = os.path.normpath(os.path.join(rel_root, file))
+                rel_path = (Path(rel_root) / file).as_posix()
                 # Check if ignored
                 if any(
                     fnmatch.fnmatch(rel_path, pat)
@@ -104,6 +164,7 @@ class SnapshotEngine:
                     continue
                 # Check if protected
                 if any(fnmatch.fnmatch(file, pat) or fnmatch.fnmatch(rel_path, pat) for pat in self.config.protected_paths):
+                    _check_local(self.root_dir, self.root_dir / rel_path)
                     found.append(self.root_dir / rel_path)
 
         return sorted(found)
@@ -123,7 +184,7 @@ class SnapshotEngine:
 
         for filepath in target_files:
             try:
-                rel_path = str(filepath.relative_to(self.root_dir))
+                rel_path = filepath.relative_to(self.root_dir).as_posix()
             except ValueError:
                 continue
             if file_filter is not None and rel_path not in file_filter:
@@ -150,6 +211,7 @@ class SnapshotEngine:
             timestamp=time.time(),
             total_files=len(files_data),
             files=files_data,
+            discovered=self.discovered, ignored=self.discovered - len(target_files),
         )
         return snapshot
 
@@ -157,6 +219,7 @@ class SnapshotEngine:
         """Persists current snapshot as the canonical baseline."""
         if snapshot is None:
             snapshot = self.create_snapshot()
+        _check_local(self.root_dir, self.store_dir)
         self.store_dir.mkdir(parents=True, exist_ok=True)
         baseline_file = self.store_dir / "baseline.json"
         fd, temporary = tempfile.mkstemp(prefix="baseline-", suffix=".tmp", dir=str(self.store_dir))
@@ -174,10 +237,11 @@ class SnapshotEngine:
     def load_baseline(self) -> Optional[ProjectSnapshot]:
         """Loads canonical baseline snapshot if exists."""
         baseline_file = self.store_dir / "baseline.json"
+        _check_local(self.root_dir, baseline_file)
         if not baseline_file.exists():
             return None
         try:
             with open(baseline_file, "r", encoding="utf-8") as f:
-                return ProjectSnapshot.from_dict(json.load(f))
+                return load_reference(json.load(f), self.root_dir)
         except (json.JSONDecodeError, OSError, ValueError, KeyError) as exc:
             raise ValueError(f"Cannot read baseline {baseline_file}: {exc}") from exc

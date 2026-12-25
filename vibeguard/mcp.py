@@ -11,9 +11,9 @@ import sys
 from typing import Any, Dict, List, Optional, TextIO
 
 from .analyzer import CodeAnalyzer
+from .mcp_policy import WorkspacePolicy, merge_config
 from .config import GuardConfig
 from .drift import DriftEngine
-from .git_utils import GitIntegration
 from .remediation import RemediationGenerator
 from .snapshot import SnapshotEngine, ProjectSnapshot
 from .evaluation import evaluate_project
@@ -39,7 +39,9 @@ def _norm_path(p: str, root: Path) -> str:
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f"Path traversal attack detected: {p} escapes project root") from exc
 
-    return str(rel).replace("\\", "/")
+    if candidate.is_symlink():
+        raise ValueError("Linked MCP file")
+    return rel.as_posix()
 
 
 def _norm_files(raw: Any, root: Path) -> Optional[List[str]]:
@@ -56,12 +58,14 @@ def _finding(cat: str, sev: str, title: str, msg: str, remedy: str, line: Option
 class MCPServer:
     """Zero-dependency MCP stdio server implementation."""
 
-    def __init__(self, project_path: Optional[str] = None):
+    def __init__(self, project_path: Optional[str] = None, *, allowed_roots=(), permissions=None, approve_rewind=None):
         self.project_path = Path(project_path).resolve() if project_path else Path.cwd().resolve()
+
+        self.policy = WorkspacePolicy(self.project_path, allowed_roots, permissions, approve_rewind)
 
     def list_tools(self) -> List[Dict[str, Any]]:
         opt_root = {"project_root": {"type": "string", "description": "Project root directory (optional)"}}
-        return [
+        tools = [
             _tool_def("vibeguard_check", "Runs drift and invariant check on the project or files (supports git staged or diff modes).", {
                 **opt_root, "files": {"type": "array", "items": {"type": "string"}, "description": "Specific files to check"},
                 "staged": {"type": "boolean", "description": "Only check git staged files"}, "diff": {"type": "boolean", "description": "Only check modified files relative to git HEAD"},
@@ -84,6 +88,8 @@ class MCPServer:
                 **opt_root, "checkpoint_id": {"type": "string", "description": "Specific checkpoint ID to restore"}, "step": {"type": "integer", "description": "Steps back (default: 1)"},
             }),
         ]
+
+        return [tool for tool in tools if self.policy.permits(tool["name"])]
 
     def call_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         definition = next((tool for tool in self.list_tools() if tool["name"] == name), None)
@@ -120,27 +126,24 @@ class MCPServer:
         handler = handlers.get(name)
         if not handler:
             raise ValueError(f"Unknown tool: '{name}'")
+        root = self.policy.resolve(args.get("project_root") or self.project_path)
+        self.policy.authorize(name, root, args)
+        args["project_root"] = str(root)
         return handler(args)
 
 
     def _tool_check(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        root = Path(args.get("project_root") or self.project_path).resolve()
-        raw_files, git_helper = args.get("files") or args.get("target_files"), GitIntegration(str(root))
-        target_files = None
-        if args.get("staged") or args.get("diff"):
-            flag = "staged" if args.get("staged") else "diff"
-            if not git_helper.is_git_repo():
-                return {"total_findings": 0, "critical_count": 0, "error_count": 1, "warning_count": 0, "findings": [_finding("git_error", "error", "Not a git repo", f"Cannot check {flag} outside a git repository", "Initialize git repository with 'git init'")], "has_blocking_errors": True, "summary": f"Not a git repo"}
-            files = git_helper.get_staged_files() if args.get("staged") else git_helper.get_changed_files()
-            if not files:
-                msg = f"No {flag} files found in git." if flag == "staged" else "Working tree clean. No changed files to check."
-                return {"total_findings": 0, "critical_count": 0, "error_count": 0, "warning_count": 0, "findings": [], "has_blocking_errors": False, "summary": msg, "message": msg, "ai_prompt": msg}
-            target_files = files
-        elif raw_files:
-            target_files = _norm_files(raw_files, root)
-
-        report, baseline = evaluate_project(root, staged=bool(args.get("staged")),
-                                            diff=bool(args.get("diff")), target_files=target_files)
+        root = Path(args["project_root"])
+        raw_files = args.get("files") or args.get("target_files")
+        staged, diff = bool(args.get("staged")), bool(args.get("diff"))
+        target_files = None if staged or diff else _norm_files(raw_files, root)
+        try:
+            report, _ = evaluate_project(root, staged=staged, diff=diff, target_files=target_files)
+        except (OSError, ValueError, RuntimeError) as exc:
+            return {"status": "ERROR", "total_findings": 1, "critical_count": 0, "error_count": 1,
+                    "warning_count": 0, "coverage": getattr(exc, "coverage", {}),
+                    "findings": [_finding("audit_error", "error", "Audit failed", str(exc), "Review project state")],
+                    "has_blocking_errors": True, "summary": str(exc)}
         res = report.to_dict()
         res["summary"] = RemediationGenerator.generate_summary(report)
         res["ai_prompt"] = RemediationGenerator.generate_ai_prompt(report)
@@ -148,7 +151,7 @@ class MCPServer:
 
     def _tool_validate_code(self, args: Dict[str, Any]) -> Dict[str, Any]:
         file_path, content = args.get("file_path") or "", args.get("content") or ""
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         rel_path = _norm_path(file_path, root) if file_path else "snippet"
 
         config = GuardConfig.load_from_file(str(root / ".vibeguard.json"))
@@ -167,16 +170,16 @@ class MCPServer:
         findings = report.to_dict()["findings"]
 
         blocking = [f for f in findings if f["severity"] in ("critical", "error")]
-        is_valid = len(blocking) == 0
+        is_valid = not report.has_blocking_errors
         summary = f"Validation failed with {len(blocking)} blocking issue(s)." if not is_valid else (f"Validation passed with {len(findings)} non-blocking warning(s)." if findings else "Validation passed successfully.")
         return {
-            "valid": is_valid, "file_path": rel_path, "total_findings": len(findings),
+            "status": report.status, "valid": is_valid, "file_path": rel_path, "total_findings": len(findings),
             "blocking_count": len(blocking), "warning_count": len(findings) - len(blocking),
             "findings": findings, "summary": summary,
         }
 
     def _tool_get_contracts(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         file_path, from_base = args.get("file_path"), bool(args.get("from_baseline", False))
         engine, contracts, rel_path = SnapshotEngine(str(root)), {}, _norm_path(file_path, root) if file_path else None
         if from_base:
@@ -199,11 +202,11 @@ class MCPServer:
         return {"total_files": len(contracts), "contracts": contracts}
 
     def _tool_get_invariants(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         return GuardConfig.load_from_file(str(root / ".vibeguard.json")).to_dict()
 
     def _tool_baseline(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         engine = SnapshotEngine(str(root))
         snapshot = engine.create_snapshot()
         path = engine.save_baseline(snapshot)
@@ -213,7 +216,7 @@ class MCPServer:
         }
 
     def _tool_remediate(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         raw_files = args.get("target_files") or args.get("files")
         target_files = _norm_files(raw_files, root)
         engine = DriftEngine(str(root))
@@ -229,13 +232,13 @@ class MCPServer:
 
     def _tool_checkpoint(self, args: Dict[str, Any]) -> Dict[str, Any]:
         from .rewind import CheckpointManager
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         cp = CheckpointManager(str(root)).create_checkpoint(message=args.get("message"))
         return {"checkpoint": cp.to_dict(), "message": f"Checkpoint {cp.id} created successfully."}
 
     def _tool_rewind(self, args: Dict[str, Any]) -> Dict[str, Any]:
         from .rewind import CheckpointManager
-        root = Path(args.get("project_root") or self.project_path).resolve()
+        root = Path(args["project_root"])
         to_id, mgr = args.get("checkpoint_id"), CheckpointManager(str(root))
         return mgr.rewind_to(to_id) if to_id else mgr.rewind_step(step=int(args.get("step", 1) or 1))
 
@@ -327,19 +330,7 @@ def get_config_snippets() -> str:
 
 
 def _merge_mcp_config(target_file: Path) -> Path:
-    target_file.parent.mkdir(parents=True, exist_ok=True)
-    data = {}
-    if target_file.exists():
-        try:
-            raw = target_file.read_text(encoding="utf-8").strip()
-            data = json.loads(raw) if raw and isinstance(json.loads(raw), dict) else {}
-        except Exception:
-            data = {}
-    if not isinstance(data.get("mcpServers"), dict):
-        data["mcpServers"] = {}
-    data["mcpServers"]["vibeguard"] = {"command": "vibeguard", "args": ["mcp"]}
-    target_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return target_file
+    return merge_config(target_file)
 
 
 def install_cursor_config(target_dir: Optional[Path] = None) -> Path:

@@ -17,12 +17,15 @@ def _positive_int(value: Any, name: str) -> None:
         raise ValueError(f"{name} must be a positive integer")
 
 
+RULES = {"forbidden_import": "forbidden", "max_lines": "max", "max_complexity": "max"}
+
+
 @dataclass(frozen=True)
 class IntentRule:
     """An intention or invariant rule."""
     id: str
     description: str
-    rule_type: str  # 'immutability', 'forbidden_import', 'max_lines', 'security', 'pure_function', 'max_complexity'
+    rule_type: str
     target_patterns: List[str] = field(default_factory=list)
     parameters: Dict[str, Any] = field(default_factory=dict)
     severity: str = "error"  # 'error', 'warning'
@@ -37,12 +40,20 @@ class IntentRule:
         _strings(self.target_patterns, "Rule target_patterns")
         if not isinstance(self.parameters, dict):
             raise ValueError("Rule parameters must be an object")
+        if self.rule_type not in RULES:
+            raise ValueError(f"Unsupported rule: {self.rule_type}")
+        if set(self.parameters) - {RULES[self.rule_type]}:
+            raise ValueError(f"Unexpected parameters for {self.rule_type}")
+        if self.rule_type == "forbidden_import" and not self.parameters.get("forbidden"):
+            raise ValueError("forbidden_import requires nonempty forbidden list")
         if self.severity not in ("critical", "error", "warning"):
             raise ValueError("Rule severity must be critical, error or warning")
         if self.rule_type in ("max_lines", "max_complexity") and "max" in self.parameters:
             _positive_int(self.parameters["max"], "Rule max")
         if self.rule_type == "forbidden_import" and "forbidden" in self.parameters:
             _strings(self.parameters["forbidden"], "Rule forbidden")
+            if any(not name.strip() for name in self.parameters["forbidden"]):
+                raise ValueError("Empty forbidden import")
 
 
 @dataclass(frozen=True)
@@ -86,6 +97,9 @@ class GuardConfig:
                 raise ValueError(f"{name} must be a boolean")
         if not isinstance(self.rules, list) or not all(isinstance(rule, IntentRule) for rule in self.rules):
             raise ValueError("rules must be a list of rule objects")
+
+        if len({rule.id for rule in self.rules}) != len(self.rules):
+            raise ValueError("Duplicate rule id")
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -146,6 +160,8 @@ class GuardConfig:
     @classmethod
     def load_from_file(cls, path: str) -> "GuardConfig":
         p = Path(path)
+        if p.is_symlink():
+            raise ValueError("Linked configuration is not supported")
         if not p.exists():
             return cls(project_name=p.parent.name or "project")
         with open(p, "r", encoding="utf-8") as f:

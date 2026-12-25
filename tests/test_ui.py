@@ -24,7 +24,7 @@ class TestVibeGuardService(unittest.TestCase):
 
     def setUp(self):
         self.test_dir = tempfile.mkdtemp()
-        self.root = Path(self.test_dir)
+        self.root = Path(self.test_dir).resolve()
 
         # Initialize git repo in test_dir
         subprocess.run(["git", "init"], cwd=str(self.root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
@@ -355,7 +355,7 @@ class TestCLISubcommands(unittest.TestCase):
         with patch("vibeguard.server.run_server") as mock_run:
             ret = main(["dashboard", "/custom/path", "--port", "8686"])
             self.assertEqual(ret, 0)
-            mock_run.assert_called_once_with(host="127.0.0.1", port=8686, open_browser=True, project_path="/custom/path")
+            mock_run.assert_called_once_with(host="127.0.0.1", port=8686, open_browser=True, project_path=str(Path("/custom/path").resolve()))
 
         ret_help = main([])
         self.assertEqual(ret_help, 0)

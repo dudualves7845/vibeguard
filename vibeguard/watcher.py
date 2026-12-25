@@ -37,9 +37,9 @@ class FileWatcher:
         state: Dict[str, float] = {}
         for path in current_files:
             try:
-                rel = str(path.relative_to(self.root_dir))
+                rel = path.relative_to(self.root_dir).as_posix()
                 state[rel] = path.stat().st_mtime
-            except (OSError, ValueError):
+            except FileNotFoundError:
                 continue
         return state
 

@@ -27,7 +27,7 @@ class CheckpointSupport:
         for directory, dirs, files in os.walk(str(root), followlinks=False):
             for name in list(dirs):
                 path = Path(directory) / name
-                rel = str(path.relative_to(root))
+                rel = path.relative_to(root).as_posix()
                 if cls._internal_path(rel):
                     dirs.remove(name)
                 elif path.is_symlink():
@@ -35,7 +35,7 @@ class CheckpointSupport:
                     dirs.remove(name)
             for name in files:
                 path = Path(directory) / name
-                rel = str(path.relative_to(root))
+                rel = path.relative_to(root).as_posix()
                 if not cls._internal_path(rel):
                     entries.append(rel)
         return entries
@@ -85,7 +85,7 @@ class CheckpointSupport:
             for position, part in enumerate(parts):
                 path = path / part
                 if path.is_symlink() or (path.exists() and not path.is_dir()):
-                    existing = str(path.relative_to(self.root))
+                    existing = path.relative_to(self.root).as_posix()
                     if existing not in captured_files:
                         raise ValueError("Cannot overwrite %r: ignored or otherwise not captured in safety backup; move it before rewinding" % existing)
                     break
@@ -98,7 +98,7 @@ class CheckpointSupport:
                             if child.is_symlink():
                                 files.append(name)
                         for name in files:
-                            existing = str((Path(directory) / name).relative_to(self.root))
+                            existing = (Path(directory) / name).relative_to(self.root).as_posix()
                             if existing not in captured_files:
                                 raise ValueError("Cannot overwrite %r: ignored or otherwise not captured in safety backup; move it before rewinding" % existing)
 

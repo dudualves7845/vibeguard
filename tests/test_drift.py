@@ -285,7 +285,7 @@ class OrderService:
         report = engine.evaluate(baseline=baseline)
         patch_text = RemediationGenerator.generate_git_patch(report, str(self.project_path), baseline)
         patch_file = self.project_path / "guidance.patch"
-        patch_file.write_text(patch_text, encoding="utf-8")
+        patch_file.write_bytes(patch_text.encode("utf-8"))
         applied = subprocess.run(["git", "apply", str(patch_file)], cwd=self.project_path,
                                  text=True, capture_output=True)
         self.assertEqual(applied.returncode, 0, applied.stderr)

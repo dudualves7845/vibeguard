@@ -13,7 +13,7 @@ from vibeguard.rewind import CheckpointManager
 class RewindRegressions(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="vibeguard rewind ")
-        self.root = Path(self.temp.name) / "project"
+        self.root = Path(self.temp.name).resolve() / "project"
         self.root.mkdir()
 
     def tearDown(self):
@@ -102,6 +102,8 @@ class RewindRegressions(unittest.TestCase):
         self.init_git()
         manager, checkpoint = self.checkpoint()
         names = ['não.py', ' line\nwith "quotes".py ', 'tab\t.py']
+        if os.name == "nt":
+            names = ["não.py", " space and 'quotes'.py", "tab-空.py"]
         for name in names:
             (self.root / name).write_text("new")
         result = manager.rewind_to(checkpoint.id)
@@ -119,13 +121,14 @@ class RewindRegressions(unittest.TestCase):
         external.write_text("external")
         (self.root / "config.txt").unlink()
         (self.root / "config.txt").symlink_to(external)
+        original_target = os.readlink(str(self.root / "config.txt"))
         result = manager.rewind_to(checkpoint.id)
         self.assertEqual(external.read_text(), "external")
         self.assertFalse((self.root / "config.txt").is_symlink())
         self.assertEqual((self.root / "config.txt").read_text(), "snapshot")
         manager.rewind_to(result["safety_checkpoint"]["id"])
         self.assertTrue((self.root / "config.txt").is_symlink())
-        self.assertEqual(os.readlink(str(self.root / "config.txt")), str(external))
+        self.assertEqual(os.readlink(str(self.root / "config.txt")), original_target)
 
     def test_non_git_rewind_does_not_follow_parent_symlink(self):
         (self.root / "nested").mkdir()
@@ -268,9 +271,10 @@ class RewindRegressions(unittest.TestCase):
         external = Path(self.temp.name) / "external.txt"
         external.write_text("private external data")
         (self.root / "base.txt").symlink_to(external)
+        original_target = os.readlink(str(self.root / "base.txt"))
         with self.assertRaisesRegex(ValueError, "not captured|ignored"):
             manager.rewind_to(checkpoint.id)
-        self.assertEqual(os.readlink(str(self.root / "base.txt")), str(external))
+        self.assertEqual(os.readlink(str(self.root / "base.txt")), original_target)
         self.assertEqual(external.read_text(), "private external data")
 
     def test_rewind_refuses_file_inside_ignored_directory(self):
@@ -299,9 +303,10 @@ class RewindRegressions(unittest.TestCase):
         external.mkdir()
         (external / "private.txt").write_text("private external data")
         (self.root / "nested").symlink_to(external, target_is_directory=True)
+        original_target = os.readlink(str(self.root / "nested"))
         with self.assertRaisesRegex(ValueError, "not captured|ignored"):
             manager.rewind_to(checkpoint.id)
-        self.assertEqual(os.readlink(str(self.root / "nested")), str(external))
+        self.assertEqual(os.readlink(str(self.root / "nested")), original_target)
         self.assertEqual((external / "private.txt").read_text(), "private external data")
 
     def test_rewind_refuses_deleting_ignored_staged_file_not_saved_in_safety(self):

@@ -196,7 +196,7 @@ class TestVibeRewind(unittest.TestCase):
 
     def test_mcp_checkpoint_and_rewind(self):
         self._init_git_repo()
-        server = MCPServer(project_path=str(self.root))
+        server = MCPServer(project_path=str(self.root), permissions={"vibeguard_checkpoint", "vibeguard_rewind"})
 
         # Checkpoint tool
         cp_res = server.call_tool("vibeguard_checkpoint", {"message": "MCP Checkpoint Test"})
@@ -207,6 +207,10 @@ class TestVibeRewind(unittest.TestCase):
         (self.root / "module.py").write_text("changed by ai\n", encoding="utf-8")
 
         # Rewind tool
+        with self.assertRaises(ValueError):
+            server.call_tool("vibeguard_rewind", {"checkpoint_id": cp_id})
+        server = MCPServer(str(self.root), permissions={"vibeguard_rewind"},
+                           approve_rewind=lambda root, args: root == self.root.resolve() and args["checkpoint_id"] == cp_id)
         rw_res = server.call_tool("vibeguard_rewind", {"checkpoint_id": cp_id})
         self.assertEqual(rw_res["status"], "success")
         self.assertEqual((self.root / "module.py").read_text(encoding="utf-8"), "def hello():\n    return 'hello'\n")

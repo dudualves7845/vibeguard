@@ -4,6 +4,7 @@ import ast
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -29,7 +30,7 @@ class TestRemediationRegressions(unittest.TestCase):
         patch_text = RemediationGenerator.generate_git_patch(report, str(root), baseline)
         self.assertTrue(patch_text, "The missing contract should have actionable guidance")
         patch_file = root / "fix.patch"
-        patch_file.write_text(patch_text, encoding="utf-8")
+        patch_file.write_bytes(patch_text.encode("utf-8"))
         checked = subprocess.run(["git", "apply", "--check", str(patch_file)], cwd=root,
                                  text=True, capture_output=True)
         self.assertEqual(checked.returncode, 0, checked.stderr)
@@ -139,7 +140,13 @@ class TestActionExecutionRegressions(unittest.TestCase):
             env.update({"VIBEGUARD_ACTION_PATH": str(action), "GITHUB_WORKSPACE": str(workspace),
                         "PYTHONPATH": str(action) + ":" + str(workspace)})
             env.update({"INPUT_" + key.upper().replace("-", "_"): value for key, value in values.items()})
-            run = subprocess.run(["bash", "-e", "-c", script], cwd=workspace, env=env, text=True, capture_output=True)
+            bash = "bash"
+            if os.name == "nt":
+                bash = str(Path(shutil.which("git")).parents[1] / "usr" / "bin" / "bash.exe")
+                env["RUNNER_OS"] = "Windows"
+                # MSYS path conversion must not rewrite literal Action arguments.
+                env["MSYS2_ARG_CONV_EXCL"] = "*"
+            run = subprocess.run([bash, "-e", "-c", script], cwd=workspace, env=env, text=True, capture_output=True)
             return run, (workspace / "injected-executed").exists(), (workspace / "shadow-executed").exists(), workspace
 
     def test_action_passes_input_literally_without_shell_execution(self):

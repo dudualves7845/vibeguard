@@ -25,7 +25,7 @@ class TestAuditRegressions(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.source = self.root / "app.py"
         self.clean = "def hello():\n    return 1\n"
         self.source.write_text(self.clean)
@@ -62,6 +62,8 @@ class TestAuditRegressions(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_staged_deleted_file_is_not_restored_by_unstaged_copy(self):
+        self.git("add", ".vibeguard/baseline.json")
+        self.git("commit", "-m", "approved reference")
         self.git("rm", "app.py")
         self.source.write_text(self.clean)
         code, _ = self.cli("check", "--project", str(self.root), "--staged")
@@ -280,7 +282,7 @@ class TestDashboardAccess(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.server = create_server(port=0, service=VibeGuardService(str(self.root)))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

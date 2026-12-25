@@ -296,9 +296,9 @@ def generate_project_badge_file(
     saved = BadgeGenerator.save_badge(out, svg)
 
     try:
-        rel_img = os.path.relpath(saved, root)
+        rel_img = Path(os.path.relpath(saved, root)).as_posix()
     except ValueError:
-        rel_img = str(saved)
+        rel_img = saved.as_posix()
 
     markdown = BadgeGenerator.generate_markdown_snippet(image_path=rel_img, link_url=link_url)
     html = BadgeGenerator.generate_html_snippet(image_path=rel_img, link_url=link_url)

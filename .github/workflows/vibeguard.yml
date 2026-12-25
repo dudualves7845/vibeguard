@@ -25,11 +25,21 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Select approved pull request reference
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE_SHA:.vibeguard/baseline.json" > "$RUNNER_TEMP/approved.json"
+          test "$(git hash-object "$RUNNER_TEMP/approved.json")" = "$(git rev-parse "$BASE_SHA:.vibeguard/baseline.json")"
+          echo "Verified baseline from $BASE_SHA"
+
       - name: Run VibeGuard CI
         uses: ./
         with:
           fail-on-drift: 'true'
-          comment-pr: 'true'
+          comment-pr: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           create-patch: 'true'
-          baseline-file: '.vibeguard/baseline.json'
+          require-baseline: "true"
+          baseline-file: ${{ github.event_name == 'pull_request' && format('{0}/approved.json', runner.temp) || '.vibeguard/baseline.json' }}
