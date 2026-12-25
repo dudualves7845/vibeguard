@@ -57,6 +57,28 @@ class TestDependencyChecker(unittest.TestCase):
         # Hallucinated import
         self.assertFalse(checker.check_js_import("super-magic-hallucinated-package", set()))
 
+    def test_js_relative_imports_resolve_from_the_importing_file(self):
+        source_dir = self.project_path / "src"
+        (source_dir / "components").mkdir(parents=True)
+        (source_dir / "index.ts").write_text("", encoding="utf-8")
+        (source_dir / "utils.ts").write_text("", encoding="utf-8")
+        (source_dir / "components" / "index.tsx").write_text("", encoding="utf-8")
+        (source_dir / "component.tsx").write_text("", encoding="utf-8")
+        (source_dir / "styles.css").write_text("", encoding="utf-8")
+        (self.project_path / "shared.ts").write_text("", encoding="utf-8")
+
+        checker = DependencyChecker(str(self.project_path))
+        source = "src/index.ts"
+        self.assertTrue(checker._check_js_import("./utils", set(), source_path=source))
+        self.assertTrue(checker._check_js_import("./components", set(), source_path=source))
+        self.assertTrue(checker._check_js_import("./component.jsx", set(), source_path=source))
+        self.assertTrue(checker._check_js_import("./styles.css?inline", set(), source_path=source))
+        self.assertTrue(checker._check_js_import("../shared.js", set(), source_path=source))
+        self.assertFalse(checker._check_js_import("./missing", set(), source_path=source))
+        self.assertFalse(checker._check_js_import("../../../outside", set(), source_path=source))
+        # Preserve the legacy API when the caller has no importing-file context.
+        self.assertTrue(checker.check_js_import("./unknown", set()))
+
     def test_pyproject_toml_dependencies(self):
         pyproject = self.project_path / "pyproject.toml"
         pyproject.write_text(

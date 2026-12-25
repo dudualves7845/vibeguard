@@ -97,6 +97,23 @@ def process_payment(amount):
         self.assertIn("hallucinated_import", categories)
         self.assertIn("stub_injected", categories)
 
+    def test_detects_missing_js_relative_imports_from_importer_path(self):
+        project = self.project_path / "js_project"
+        project.mkdir()
+        source = project / "src" / "api.ts"
+        source.parent.mkdir()
+        source.write_text("import './missing';\nexport function api() {}\n", encoding="utf-8")
+        config = GuardConfig(
+            project_name="js_project",
+            protected_paths=["*.ts"],
+            ignored_paths=[],
+            fail_on_hallucinated_imports=True,
+        )
+
+        report = DriftEngine(str(project), config).evaluate()
+
+        self.assertTrue(any(f.category == "hallucinated_import" and f.file_path == "src/api.ts" for f in report.findings))
+
     def test_detects_rule_violation(self):
         # AI imported forbidden module
         self.app_file.write_text(
