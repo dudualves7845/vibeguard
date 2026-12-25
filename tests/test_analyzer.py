@@ -105,6 +105,37 @@ export class Runner {
             ["callback", "options", "retry = schedule(1, 2)"],
         )
 
+    def test_js_ts_detects_only_duplicate_top_level_function_bodies(self):
+        code = '''
+export function publicApi() {}
+function publicApi() {}
+async function background() {}
+export async function background() {}
+
+function outer() {
+    function local() {}
+    function local() {}
+}
+
+class First { method() {} }
+class Second { method() {} }
+
+function overloaded(value: string): void;
+function overloaded(value: number): void;
+function overloaded(value: unknown): void {}
+
+// function phantom() {}
+const text = "function phantom() {}";
+'''
+        placeholders = [
+            item for item in CodeAnalyzer.analyze_file("api.ts", code).placeholders
+            if item.get("kind") == "duplicate_declaration"
+        ]
+
+        self.assertEqual(len(placeholders), 2)
+        self.assertIn("publicApi", placeholders[0]["text"])
+        self.assertIn("background", placeholders[1]["text"])
+
     def test_secret_detection(self):
         stripe_key = "sk_" + "live_" + "123456789012345678901234"
         code = f"""
