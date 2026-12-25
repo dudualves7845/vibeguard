@@ -473,6 +473,13 @@ export function identity<T>(value: T): T {
         self.assertIn("CreateUser", go_names)
         self.assertEqual(go_names["CreateUser"].parameters, ["name", "age"])
 
+        nested_go = CodeAnalyzer.analyze_file(
+            "nested.go",
+            "package api\nfunc Analyze[T any](pair Pair[T, T], cb func(T, T) error, first, second int) {}\n",
+        )
+        go_analyze = next(symbol for symbol in nested_go.symbols if symbol.name == "Analyze")
+        self.assertEqual(go_analyze.parameters, ["pair", "cb", "first", "second"])
+
         # Rust multiline
         rust_code = """
         use tokio::{sync::mpsc};
@@ -499,6 +506,13 @@ export function identity<T>(value: T): T {
         self.assertEqual(rust_names["Server.handle_request"].parameters, ["&self", "req", "res"])
         self.assertIn("process_event", rust_names)
         self.assertEqual(rust_names["process_event"].parameters, ["evt", "retry"])
+
+        nested_rust = CodeAnalyzer.analyze_file(
+            "nested.rs",
+            "pub fn consume<T: Clone>(pair: (i32, i32), values: Vec<(u8, u8)>, callback: fn(T, T)) {}\n",
+        )
+        rust_consume = next(symbol for symbol in nested_rust.symbols if symbol.name == "consume")
+        self.assertEqual(rust_consume.parameters, ["pair", "values", "callback"])
 
         # JS multiline
         js_code = """

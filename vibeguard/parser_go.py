@@ -5,7 +5,7 @@ import re
 from typing import List
 
 from .models import FileAnalysis, SymbolInfo
-from .parser_utils import mask_noncode
+from .parser_utils import extract_balanced_group, mask_noncode, split_parameters
 
 
 class GoParser:
@@ -25,6 +25,20 @@ class GoParser:
     MASK_PAT = re.compile(
         r"""/\*[\s\S]*?\*/|//[^\n]*|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`([^`]*)`"""
     )
+
+    @staticmethod
+    def _parameter_names(raw_params: str) -> List[str]:
+        names = []
+        for field in split_parameters(raw_params):
+            named = re.match(
+                r"""^([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s+""",
+                field,
+            )
+            if named:
+                names.extend(part.strip() for part in named.group(1).split(","))
+            else:
+                names.append(field.split()[0])
+        return names
 
     @staticmethod
     def _find_matching_brace(masked_text: str, start_pos: int) -> int:
@@ -124,8 +138,8 @@ class GoParser:
             if m_fn:
                 receiver = m_fn.group(1)
                 fn_name = m_fn.group(2)
-                raw_params = m_fn.group(3)
-                params = [p.strip().split()[0] for p in raw_params.split(",") if p.strip()]
+                raw_params = extract_balanced_group(merged_fn_line, m_fn.start(3) - 1)
+                params = cls._parameter_names(raw_params)
 
                 full_name = f"{receiver.lstrip('*')}.{fn_name}" if receiver else fn_name
                 is_exported = fn_name[0].isupper() if fn_name else False
