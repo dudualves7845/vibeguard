@@ -4,8 +4,9 @@
 
 Use Python 3.8 ou posterior, Git e Bash. Os testes de hooks executam scripts Bash,
 e os testes de checkpoint criam repositórios Git temporários. A suíte foi
-executada localmente em Linux com Python 3.14; a execução em outros sistemas não
-foi validada nesta auditoria.
+executada localmente em Linux com Python 3.14. O workflow remoto cobre Linux,
+Windows e macOS; considere cada combinação validada somente depois que a
+execução correspondente passar para o commit em revisão.
 
 Instale Node.js para executar os testes de frontend. Sem Node, esses testes são
 marcados como skipped. O VibeGuard não exige dependências Python de runtime nem
