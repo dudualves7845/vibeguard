@@ -16,6 +16,9 @@ from .remediation import RemediationGenerator
 from .snapshot import _is_dependency_manifest_path
 
 
+_PROJECT_CONFIG_PATH = ".vibeguard.json"
+
+
 class FileWatcher:
     """Watches project files for modification, addition, or deletion."""
 
@@ -53,6 +56,8 @@ class FileWatcher:
             for path in current_files
         }
         tracked_paths.update(self.drift_engine.snapshot_engine._manifest_files)
+        if (self.root_dir / _PROJECT_CONFIG_PATH).exists():
+            tracked_paths.add(_PROJECT_CONFIG_PATH)
         return tracked_paths
 
     def _get_fingerprint_state(self) -> Dict[str, Tuple[int, int]]:
@@ -99,6 +104,11 @@ class FileWatcher:
         return self._evaluate_changes(changed)
 
     def _evaluate_changes(self, changed: Set[str]) -> DriftReport:
+        if _PROJECT_CONFIG_PATH in changed:
+            self.config = GuardConfig.load_from_file(str(self.root_dir / _PROJECT_CONFIG_PATH))
+            self.drift_engine = DriftEngine(str(self.root_dir), self.config)
+            self._mtimes = self._get_fingerprint_state()
+            return self.drift_engine.evaluate()
         if any(_is_dependency_manifest_path(path) for path in changed):
             self.drift_engine.dep_checker = DependencyChecker(str(self.root_dir))
             return self.drift_engine.evaluate()

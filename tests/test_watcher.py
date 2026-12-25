@@ -102,6 +102,20 @@ class TestFileWatcher(unittest.TestCase):
         self.assertIsNotNone(first)
         self.assertIsNone(watcher.watch_once())
 
+    def test_project_config_change_reloads_watcher_rules(self):
+        self.f1.write_text("import vibeguard_watch_unknown\n", encoding="utf-8")
+        SnapshotEngine(str(self.project_path), self.config).save_baseline()
+        watcher = FileWatcher(str(self.project_path), self.config, poll_interval=0.1)
+        first = watcher.watch_once()
+        self.assertIn("hallucinated_import", [finding.category for finding in first.findings])
+
+        updated_data = self.config.to_dict()
+        updated_data["fail_on_hallucinated_imports"] = False
+        GuardConfig.from_dict(updated_data).save_to_file(str(self.project_path / ".vibeguard.json"))
+        second = watcher.watch_once()
+        self.assertIsNotNone(second)
+        self.assertNotIn("hallucinated_import", [finding.category for finding in second.findings])
+
     def test_watcher_run_loop_with_max_iterations(self):
         watcher = FileWatcher(str(self.project_path), self.config, poll_interval=0.05, debounce_seconds=0.01)
         reports_received = []
