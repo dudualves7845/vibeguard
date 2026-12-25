@@ -5,7 +5,7 @@ import re
 from typing import List, Optional
 
 from .models import FileAnalysis, SymbolInfo
-from .parser_utils import mask_noncode
+from .parser_utils import extract_balanced_group, mask_noncode, split_parameters
 
 
 class RustParser:
@@ -154,8 +154,8 @@ class RustParser:
             if m_fn:
                 is_pub = bool(m_fn.group(1))
                 fn_name = m_fn.group(2)
-                raw_params = m_fn.group(3)
-                params = [p.strip().split(":")[0].strip() for p in raw_params.split(",") if p.strip()]
+                raw_params = extract_balanced_group(merged_fn_line, m_fn.start(3) - 1)
+                params = [param.split(":", 1)[0].strip() for param in split_parameters(raw_params)]
 
                 full_name = f"{current_impl}.{fn_name}" if current_impl else fn_name
                 analysis.symbols.append(

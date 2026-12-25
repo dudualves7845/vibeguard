@@ -235,3 +235,18 @@ def split_parameters(raw: str) -> List[str]:
             start = i + 1
     parts.append(raw[start:].strip())
     return [part for part in parts if part]
+
+
+def extract_balanced_group(content: str, opening_index: int, opening: str = "(", closing: str = ")") -> str:
+    """Return the text inside a balanced delimiter group, or an empty string."""
+    if opening_index < 0 or opening_index >= len(content) or content[opening_index] != opening:
+        return ""
+    depth = 0
+    for index in range(opening_index, len(content)):
+        if content[index] == opening:
+            depth += 1
+        elif content[index] == closing:
+            depth -= 1
+            if depth == 0:
+                return content[opening_index + 1:index]
+    return ""
