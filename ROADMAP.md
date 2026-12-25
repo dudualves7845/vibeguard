@@ -21,10 +21,15 @@ para uso em projetos maiores. Os PRs listados seguem em rascunho e não alteram
    não guardam um fingerprint do analisador. Definir versão do analisador,
    política de migração e fluxo explícito para revisar deriva causada por uma
    atualização do parser.
-2. **Escala:** criar benchmarks reproduzíveis para 10 mil, 50 mil e 100 mil
-   arquivos, medir tempo e memória de varredura, análise, avaliação e watcher,
-   e avaliar como reduzir leituras sem depender de timestamps como prova de
-   conteúdo inalterado.
+2. **Escala:** registrar medições reproduzíveis de 10 mil, 50 mil e 100 mil
+   arquivos com:
+
+   ```bash
+   python -m benchmarks.snapshot_benchmark --files 10000 50000 100000
+   ```
+
+   Ainda falta medir memória, avaliação e watcher, e avaliar como reduzir
+   leituras sem depender de timestamps como prova de conteúdo inalterado.
 3. **Imports em monorepos:** validar destinos de aliases configuráveis e limites
    entre workspaces. Estender resolução local com contexto de origem para Go,
    Rust e projetos com múltiplos manifests, mantendo falsos positivos
