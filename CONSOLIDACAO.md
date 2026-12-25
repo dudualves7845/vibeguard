@@ -111,7 +111,7 @@ passou no pip check e na auditoria obrigatória com os quatro recursos da UI.
 Em um repositório temporário com as alterações no índice, a análise completa
 verificou 31 arquivos e as duas incrementais verificaram 14 cada, sem achados.
 
-A matriz de CI inclui Linux, Windows e macOS. A execução em runners remotos,
+A matriz de CI inclui Linux, Windows e macOS. Na referência inicial, a execução em runners remotos,
 a postagem em PR e a publicação não foram realizadas. O filtro de branch já
 incluía main. As melhorias P2 de parsers e desempenho continuam fora desta etapa.
 
@@ -125,5 +125,5 @@ A suíte local passou com 293 testes. Cada runner de portabilidade executa
 ambiente virtual temporário e verificar a CLI e os recursos do painel.
 O workflow do PR verifica o identificador do blob extraído do commit de destino.
 
-A Etapa 1 permanece aberta até a validação nativa no Linux, no Windows e no
-macOS e a confirmação do workflow no PR. Mantenha P2 fora desta consolidação.
+Para encerrar a Etapa 1, valide o commit do PR no Linux, no Windows e no
+macOS e confirme o workflow no PR. Mantenha P2 fora desta consolidação.

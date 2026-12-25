@@ -74,7 +74,7 @@ exit 0
             if res.returncode and "not a git repository" not in res.stderr.lower():
                 raise RuntimeError("Git repository query failed: " + res.stderr.strip())
             return res.returncode == 0 and res.stdout.strip() == "true"
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             if not self.repo_root.is_dir():
                 return False
             raise
@@ -220,13 +220,13 @@ exit 0
         backup = hooks_dir / "pre-commit.vibeguard-original"
         if hook_path.exists() or hook_path.is_symlink():
             if self._is_managed_hook(hook_path):
-                hook_path.write_text(self.PRE_COMMIT_HOOK_SCRIPT, encoding="utf-8")
+                hook_path.write_bytes(self.PRE_COMMIT_HOOK_SCRIPT.encode("utf-8"))
                 hook_path.chmod(hook_path.stat().st_mode | 0o755)
                 return hook_path
             if backup.exists() or backup.is_symlink():
                 raise RuntimeError("Existing hook backup must be reviewed before installing VibeGuard: %s" % backup)
             hook_path.rename(backup)
-        hook_path.write_text(self.PRE_COMMIT_HOOK_SCRIPT, encoding="utf-8")
+        hook_path.write_bytes(self.PRE_COMMIT_HOOK_SCRIPT.encode("utf-8"))
         # Ensure executable permissions (chmod +x)
         current_mode = hook_path.stat().st_mode
         hook_path.chmod(current_mode | 0o755)

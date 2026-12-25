@@ -60,9 +60,11 @@ def _unique(pairs):
 
 
 def merge_config(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_symlink() or path.resolve() != path.absolute():
+    # Short Windows names and macOS temporary directories may have aliases.
+    if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)()
+           for p in (path, *path.absolute().parents)):
         raise ValueError("Linked MCP configuration")
+    path.parent.mkdir(parents=True, exist_ok=True)
     original = path.read_bytes() if path.exists() else None
     data = {} if original is None else json.loads(original.decode("utf-8"), object_pairs_hook=_unique)
     if not isinstance(data, dict) or not isinstance(data.setdefault("mcpServers", {}), dict):

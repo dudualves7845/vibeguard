@@ -23,7 +23,7 @@ class TestMCPServer(unittest.TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.root = Path(self.temp_dir)
+        self.root = Path(self.temp_dir).resolve()
         (self.root / ".vibeguard.json").write_text(
             json.dumps({
                 "project_name": "test_mcp_proj",

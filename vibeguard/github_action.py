@@ -284,7 +284,7 @@ def _generate_patch_file(
     if not p_out.is_absolute():
         p_out = project_root / p_out
     try:
-        p_out.write_text(patch_text, encoding="utf-8")
+        p_out.write_bytes(patch_text.encode("utf-8"))
         return True
     except Exception as e:
         sys.stderr.write(f"Warning: Failed to write remediation patch: {e}\n")

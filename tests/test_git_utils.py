@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -9,11 +10,15 @@ import unittest
 from vibeguard.git_utils import GitIntegration
 
 
+def git_bash():
+    return str(Path(shutil.which("git")).parents[1] / "usr" / "bin" / "bash.exe")
+
+
 class TestGitIntegration(unittest.TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.repo_dir = Path(self.temp_dir.name)
+        self.repo_dir = Path(self.temp_dir.name).resolve()
 
         # Initialize real git repo in temp dir
         subprocess.run(["git", "init"], cwd=str(self.repo_dir), check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -152,11 +157,16 @@ class TestGitIntegration(unittest.TestCase):
         self.assertIn("orig.py", staged)
         self.assertIn("renamed.py", staged)
 
+    def _hook_command(self, hook):
+        if os.name == "nt":
+            return [git_bash(), hook.as_posix()]
+        return [str(hook)]
+
     def _fake_vibeguard(self, exit_code=0):
         bindir = self.repo_dir / "fake tools with spaces"
         bindir.mkdir(exist_ok=True)
         executable = bindir / "vibeguard"
-        executable.write_text("#!/bin/sh\nexit %d\n" % exit_code)
+        executable.write_bytes(b"#!/bin/sh\nexit %d\n" % exit_code)
         executable.chmod(0o755)
         env = os.environ.copy()
         env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
@@ -167,30 +177,31 @@ class TestGitIntegration(unittest.TestCase):
         hooks.mkdir(exist_ok=True)
         hook = hooks / "pre-commit"
         original = '#!/bin/sh\nprintf custom > original-ran\nexit 0\n'
-        hook.write_text(original)
+        hook.write_bytes(original.encode())
         hook.chmod(0o750)
+        original_mode = hook.stat().st_mode
         self.git.install_pre_commit_hook()
         self.git.install_pre_commit_hook()
-        result = subprocess.run([str(hook)], cwd=str(self.repo_dir), env=self._fake_vibeguard(), capture_output=True)
+        result = subprocess.run(self._hook_command(hook), cwd=str(self.repo_dir), env=self._fake_vibeguard(), capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.repo_dir / "original-ran").read_text(), "custom")
         self.assertTrue(self.git.uninstall_pre_commit_hook())
         self.assertEqual(hook.read_text(), original)
-        self.assertEqual(hook.stat().st_mode & 0o777, 0o750)
+        self.assertEqual(hook.stat().st_mode, original_mode)
 
     def test_existing_hook_rejection_still_blocks_commit(self):
         hooks = self.git.get_hooks_dir()
         hooks.mkdir(exist_ok=True)
         hook = hooks / "pre-commit"
-        hook.write_text("#!/bin/sh\nexit 9\n")
+        hook.write_bytes(b"#!/bin/sh\nexit 9\n")
         hook.chmod(0o755)
         self.git.install_pre_commit_hook()
-        result = subprocess.run([str(hook)], cwd=str(self.repo_dir), env=self._fake_vibeguard(), capture_output=True)
+        result = subprocess.run(self._hook_command(hook), cwd=str(self.repo_dir), env=self._fake_vibeguard(), capture_output=True)
         self.assertEqual(result.returncode, 9)
 
     def test_hook_failure_prints_remediation_and_keeps_exit_code(self):
         hook = self.git.install_pre_commit_hook()
-        result = subprocess.run([str(hook)], cwd=str(self.repo_dir), env=self._fake_vibeguard(7), capture_output=True, text=True)
+        result = subprocess.run(self._hook_command(hook), cwd=str(self.repo_dir), env=self._fake_vibeguard(7), capture_output=True, text=True)
         self.assertEqual(result.returncode, 7)
         self.assertIn("--prompt", result.stdout + result.stderr)
 
@@ -198,12 +209,13 @@ class TestGitIntegration(unittest.TestCase):
         bindir = self.repo_dir / "bin"
         bindir.mkdir()
         executable = bindir / "vibeguard"
-        executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > hook-args\n')
+        executable.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "$@" > hook-args\n')
         executable.chmod(0o755)
         hook = self.git.install_pre_commit_hook()
         # Restrict PATH to system tools so the local launcher is selected.
-        env = dict(os.environ, PATH="/usr/bin:/bin")
-        result = subprocess.run([str(hook)], cwd=str(self.repo_dir), env=env, capture_output=True)
+        env = os.environ.copy()
+        env["PATH"] = str(Path(git_bash()).parent) if os.name == "nt" else "/usr/bin:/bin"
+        result = subprocess.run(self._hook_command(hook), cwd=str(self.repo_dir), env=env, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.repo_dir / "hook-args").read_text(), "check\n--staged\n")
 

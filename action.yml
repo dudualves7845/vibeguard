@@ -73,7 +73,9 @@ runs:
           [Ff][Aa][Ll][Ss][Ee]|0|[Nn][Oo]|[Oo][Ff][Ff]) PATCH_FLAG="--no-create-patch" ;;
           *) PATCH_FLAG="--create-patch" ;;
         esac
-        python3 -I "$VIBEGUARD_ACTION_PATH/bin/vibeguard" ci \
+        PYTHON=python3
+        if [ "$RUNNER_OS" = Windows ]; then PYTHON=python; fi
+        "$PYTHON" -I "$VIBEGUARD_ACTION_PATH/bin/vibeguard" ci \
           --project "$GITHUB_WORKSPACE" \
           --baseline "$INPUT_BASELINE_FILE" \
           --patch-file "vibeguard-remediation.patch" \

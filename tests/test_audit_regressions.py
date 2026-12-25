@@ -25,7 +25,7 @@ class TestAuditRegressions(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.source = self.root / "app.py"
         self.clean = "def hello():\n    return 1\n"
         self.source.write_text(self.clean)
@@ -282,7 +282,7 @@ class TestDashboardAccess(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.server = create_server(port=0, service=VibeGuardService(str(self.root)))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

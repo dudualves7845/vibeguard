@@ -3,6 +3,7 @@
 Zero external dependencies: built entirely on Python's standard library.
 """
 
+import errno
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import json
 import hmac
@@ -310,7 +311,7 @@ class VibeGuardRequestHandler(BaseHTTPRequestHandler):
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     """Multi-threaded HTTP server so concurrent requests do not block."""
     daemon_threads = True
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
 
 
 def create_server(
@@ -326,7 +327,7 @@ def create_server(
             server = ThreadedHTTPServer((host, curr_port), VibeGuardRequestHandler)
             break
         except OSError as e:
-            if allow_fallback_port and (e.errno == 98 or "address already in use" in str(e).lower()) and curr_port < port + 25:
+            if allow_fallback_port and (e.errno in (errno.EADDRINUSE, 10048) or getattr(e, "winerror", None) == 10048) and curr_port < port + 25:
                 curr_port += 1
                 continue
             raise

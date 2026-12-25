@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "timestamp": 1798172046.5734136,
+  "timestamp": 1798172270.9210365,
   "total_files": 31,
   "files": {
     "setup.py": {
@@ -1398,7 +1398,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "e9fc021699fd3d3a7dc82fdb261f57cd325a6e6faf7f3e1158128e84ae953db9",
+      "raw_hash": "4cdcc67213785be493b1020912fc5ed5101210d19a088a837c525fefcb5b89e7",
       "import_members": [
         "dataclasses.dataclass",
         "pathlib.Path",
@@ -3491,7 +3491,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "7357788bf6c481a72ab2fe170b2bfefe20640930094b37d754cf5f992dec41b4",
+      "raw_hash": "39b3022a6bc6918891bd0886dc708bd72b31b5f50bc2e4906237cef94b2df479",
       "import_members": [
         "pathlib.Path",
         "typing.List",
@@ -4026,7 +4026,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "26dcbb01c4bc2ad5a470b69236f723e3115dbac81449814369fa37c3bbc4d819",
+      "raw_hash": "e196834542b20d8550f2bda023f28cb82632c7b4a152998c018974cf8207957a",
       "import_members": [
         "pathlib.Path",
         "typing.Any",
@@ -4848,7 +4848,7 @@
     "vibeguard/mcp_policy.py": {
       "path": "vibeguard/mcp_policy.py",
       "language": "python",
-      "total_lines": 91,
+      "total_lines": 93,
       "symbols": [
         {
           "name": "WorkspacePolicy",
@@ -5083,7 +5083,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "d0c18e8fe1502c9405d09f50179b27179300f80ef7975c79834ef0ff36e98030",
+      "raw_hash": "8c1179fa73c690a39b538d7f7412ae0235b250f4d39da6fa61d5aa8f5f8fb954",
       "import_members": [
         "pathlib.Path"
       ]
@@ -7814,12 +7814,12 @@
     "vibeguard/server.py": {
       "path": "vibeguard/server.py",
       "language": "python",
-      "total_lines": 369,
+      "total_lines": 370,
       "symbols": [
         {
           "name": "RateLimiter",
           "kind": "class",
-          "line_number": 27,
+          "line_number": 28,
           "parameters": [],
           "docstring": "Token bucket rate limiter for request throttling.",
           "is_async": false,
@@ -7832,7 +7832,7 @@
         {
           "name": "RateLimiter.__init__",
           "kind": "method",
-          "line_number": 30,
+          "line_number": 31,
           "parameters": [
             "self",
             "max_requests",
@@ -7871,7 +7871,7 @@
         {
           "name": "RateLimiter.is_allowed",
           "kind": "method",
-          "line_number": 35,
+          "line_number": 36,
           "parameters": [
             "self",
             "client_id"
@@ -7902,7 +7902,7 @@
         {
           "name": "VibeGuardRequestHandler",
           "kind": "class",
-          "line_number": 52,
+          "line_number": 53,
           "parameters": [],
           "docstring": "Handles REST API and static asset requests for the dashboard.",
           "is_async": false,
@@ -7915,7 +7915,7 @@
         {
           "name": "VibeGuardRequestHandler.service",
           "kind": "method",
-          "line_number": 58,
+          "line_number": 59,
           "parameters": [
             "self"
           ],
@@ -7938,7 +7938,7 @@
         {
           "name": "VibeGuardRequestHandler.log_message",
           "kind": "method",
-          "line_number": 61,
+          "line_number": 62,
           "parameters": [
             "self",
             "format",
@@ -7977,7 +7977,7 @@
         {
           "name": "VibeGuardRequestHandler.do_OPTIONS",
           "kind": "method",
-          "line_number": 66,
+          "line_number": 67,
           "parameters": [
             "self"
           ],
@@ -8000,7 +8000,7 @@
         {
           "name": "VibeGuardRequestHandler._send_cors_headers",
           "kind": "method",
-          "line_number": 74,
+          "line_number": 75,
           "parameters": [
             "self"
           ],
@@ -8023,7 +8023,7 @@
         {
           "name": "VibeGuardRequestHandler._valid_origin_host",
           "kind": "method",
-          "line_number": 82,
+          "line_number": 83,
           "parameters": [
             "self"
           ],
@@ -8046,7 +8046,7 @@
         {
           "name": "VibeGuardRequestHandler._authorize_api",
           "kind": "method",
-          "line_number": 100,
+          "line_number": 101,
           "parameters": [
             "self"
           ],
@@ -8069,7 +8069,7 @@
         {
           "name": "VibeGuardRequestHandler._send_json",
           "kind": "method",
-          "line_number": 107,
+          "line_number": 108,
           "parameters": [
             "self",
             "data",
@@ -8108,7 +8108,7 @@
         {
           "name": "VibeGuardRequestHandler._send_error_json",
           "kind": "method",
-          "line_number": 116,
+          "line_number": 117,
           "parameters": [
             "self",
             "message",
@@ -8147,7 +8147,7 @@
         {
           "name": "VibeGuardRequestHandler._send_static_file",
           "kind": "method",
-          "line_number": 119,
+          "line_number": 120,
           "parameters": [
             "self",
             "filename",
@@ -8186,7 +8186,7 @@
         {
           "name": "VibeGuardRequestHandler._read_json_body",
           "kind": "method",
-          "line_number": 138,
+          "line_number": 139,
           "parameters": [
             "self"
           ],
@@ -8209,7 +8209,7 @@
         {
           "name": "VibeGuardRequestHandler.do_GET",
           "kind": "method",
-          "line_number": 156,
+          "line_number": 157,
           "parameters": [
             "self"
           ],
@@ -8232,7 +8232,7 @@
         {
           "name": "VibeGuardRequestHandler.do_POST",
           "kind": "method",
-          "line_number": 224,
+          "line_number": 225,
           "parameters": [
             "self"
           ],
@@ -8255,7 +8255,7 @@
         {
           "name": "VibeGuardRequestHandler.do_PUT",
           "kind": "method",
-          "line_number": 303,
+          "line_number": 304,
           "parameters": [
             "self"
           ],
@@ -8278,7 +8278,7 @@
         {
           "name": "VibeGuardRequestHandler.do_DELETE",
           "kind": "method",
-          "line_number": 306,
+          "line_number": 307,
           "parameters": [
             "self"
           ],
@@ -8301,7 +8301,7 @@
         {
           "name": "ThreadedHTTPServer",
           "kind": "class",
-          "line_number": 310,
+          "line_number": 311,
           "parameters": [],
           "docstring": "Multi-threaded HTTP server so concurrent requests do not block.",
           "is_async": false,
@@ -8314,7 +8314,7 @@
         {
           "name": "create_server",
           "kind": "function",
-          "line_number": 316,
+          "line_number": 317,
           "parameters": [
             "host",
             "port",
@@ -8361,7 +8361,7 @@
         {
           "name": "run_server",
           "kind": "function",
-          "line_number": 340,
+          "line_number": 341,
           "parameters": [
             "host",
             "port",
@@ -8408,7 +8408,7 @@
         {
           "name": "run_server._launch_browser",
           "kind": "function",
-          "line_number": 358,
+          "line_number": 359,
           "parameters": [],
           "docstring": null,
           "is_async": false,
@@ -8420,6 +8420,7 @@
         }
       ],
       "imports": [
+        "errno",
         "http.server",
         "json",
         "hmac",
@@ -8438,7 +8439,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "0d4867248e1173031e00248e07d469539526edcfad9b0a5dbcfcc1f28e79da3f",
+      "raw_hash": "787ad94b72774f88a6ef9caf8d14281ad4262218dce3b8b82c9059eaa8b06268",
       "import_members": [
         "http.server.HTTPServer",
         "http.server.BaseHTTPRequestHandler",
