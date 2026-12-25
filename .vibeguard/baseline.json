@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "timestamp": 1798171532.4321313,
+  "timestamp": 1798172046.5734136,
   "total_files": 31,
   "files": {
     "setup.py": {
@@ -1412,7 +1412,7 @@
     "vibeguard/cli.py": {
       "path": "vibeguard/cli.py",
       "language": "python",
-      "total_lines": 397,
+      "total_lines": 400,
       "symbols": [
         {
           "name": "colorize",
@@ -1888,7 +1888,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "463e0dd411d0bd5c75c4b5f76343dc330450a7f6ce3f40cd930cbbff0523c223",
+      "raw_hash": "e2ae0fdfb68ce3113a6e4c158b4006a3a4f60dae973ed6ae66b669ecc279f0fe",
       "import_members": [
         "pathlib.Path",
         "typing.List",
@@ -3508,7 +3508,7 @@
         {
           "name": "str_to_bool",
           "kind": "function",
-          "line_number": 29,
+          "line_number": 21,
           "parameters": [
             "val",
             "default"
@@ -3539,7 +3539,7 @@
         {
           "name": "detect_pr_context",
           "kind": "function",
-          "line_number": 38,
+          "line_number": 30,
           "parameters": [
             "event_path",
             "repo_override",
@@ -3578,7 +3578,7 @@
         {
           "name": "escape_markdown_cell",
           "kind": "function",
-          "line_number": 80,
+          "line_number": 72,
           "parameters": [
             "text"
           ],
@@ -3601,7 +3601,7 @@
         {
           "name": "render_summary_markdown",
           "kind": "function",
-          "line_number": 85,
+          "line_number": 77,
           "parameters": [
             "report",
             "baseline_path",
@@ -3648,7 +3648,7 @@
         {
           "name": "write_step_summary",
           "kind": "function",
-          "line_number": 149,
+          "line_number": 141,
           "parameters": [
             "markdown",
             "summary_file"
@@ -3679,7 +3679,7 @@
         {
           "name": "write_github_outputs",
           "kind": "function",
-          "line_number": 165,
+          "line_number": 157,
           "parameters": [
             "outputs",
             "output_file"
@@ -3710,7 +3710,7 @@
         {
           "name": "github_api_request",
           "kind": "function",
-          "line_number": 182,
+          "line_number": 174,
           "parameters": [
             "url",
             "token",
@@ -3757,7 +3757,7 @@
         {
           "name": "post_or_update_pr_comment",
           "kind": "function",
-          "line_number": 218,
+          "line_number": 210,
           "parameters": [
             "body",
             "repo",
@@ -3812,7 +3812,7 @@
         {
           "name": "_load_ci_baseline",
           "kind": "function",
-          "line_number": 272,
+          "line_number": 264,
           "parameters": [
             "project_root",
             "baseline_arg",
@@ -3851,7 +3851,7 @@
         {
           "name": "_generate_patch_file",
           "kind": "function",
-          "line_number": 282,
+          "line_number": 274,
           "parameters": [
             "report",
             "project_root",
@@ -3906,7 +3906,7 @@
         {
           "name": "_dispatch_pr_comment",
           "kind": "function",
-          "line_number": 302,
+          "line_number": 294,
           "parameters": [
             "report",
             "baseline_path",
@@ -3969,14 +3969,14 @@
         {
           "name": "run_ci_audit",
           "kind": "function",
-          "line_number": 320,
+          "line_number": 312,
           "parameters": [
             "args"
           ],
           "docstring": "Executes full CI audit workflow for GitHub Actions or CLI.",
           "is_async": false,
           "is_exported": true,
-          "complexity": 20,
+          "complexity": 24,
           "parameter_contract": [
             {
               "name": "args",
@@ -3992,14 +3992,14 @@
         {
           "name": "normalize_ci_bool_flags",
           "kind": "function",
-          "line_number": 382,
+          "line_number": 380,
           "parameters": [
             "args_list"
           ],
           "docstring": "Normalizes --flag=true/false and --flag true/false styles for argparse.",
           "is_async": false,
           "is_exported": true,
-          "complexity": 6,
+          "complexity": 7,
           "parameter_contract": [
             {
               "name": "args_list",
@@ -4014,7 +4014,6 @@
         }
       ],
       "imports": [
-        "dataclasses",
         "json",
         "os",
         "pathlib",
@@ -4027,9 +4026,8 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "37f28e495c8e24470756b3220835d1bc0c638f849051016c1dbec56b20efaff4",
+      "raw_hash": "26dcbb01c4bc2ad5a470b69236f723e3115dbac81449814369fa37c3bbc4d819",
       "import_members": [
-        "dataclasses.dataclass",
         "pathlib.Path",
         "typing.Any",
         "typing.Dict",
@@ -4850,7 +4848,7 @@
     "vibeguard/mcp_policy.py": {
       "path": "vibeguard/mcp_policy.py",
       "language": "python",
-      "total_lines": 85,
+      "total_lines": 91,
       "symbols": [
         {
           "name": "WorkspacePolicy",
@@ -4868,7 +4866,7 @@
         {
           "name": "WorkspacePolicy.__init__",
           "kind": "method",
-          "line_number": 13,
+          "line_number": 15,
           "parameters": [
             "self",
             "root",
@@ -4879,7 +4877,7 @@
           "docstring": null,
           "is_async": false,
           "is_exported": false,
-          "complexity": 1,
+          "complexity": 3,
           "parameter_contract": [
             {
               "name": "self",
@@ -4923,7 +4921,7 @@
         {
           "name": "WorkspacePolicy.resolve",
           "kind": "method",
-          "line_number": 18,
+          "line_number": 22,
           "parameters": [
             "self",
             "project"
@@ -4954,7 +4952,7 @@
         {
           "name": "WorkspacePolicy.permits",
           "kind": "method",
-          "line_number": 24,
+          "line_number": 28,
           "parameters": [
             "self",
             "name"
@@ -4962,7 +4960,7 @@
           "docstring": null,
           "is_async": false,
           "is_exported": true,
-          "complexity": 2,
+          "complexity": 4,
           "parameter_contract": [
             {
               "name": "self",
@@ -4985,7 +4983,7 @@
         {
           "name": "WorkspacePolicy.authorize",
           "kind": "method",
-          "line_number": 27,
+          "line_number": 33,
           "parameters": [
             "self",
             "name",
@@ -5032,7 +5030,7 @@
         {
           "name": "_unique",
           "kind": "function",
-          "line_number": 47,
+          "line_number": 53,
           "parameters": [
             "pairs"
           ],
@@ -5055,7 +5053,7 @@
         {
           "name": "merge_config",
           "kind": "function",
-          "line_number": 56,
+          "line_number": 62,
           "parameters": [
             "path"
           ],
@@ -5085,7 +5083,7 @@
       "placeholders": [],
       "secret_findings": [],
       "dangerous_calls": [],
-      "raw_hash": "a31a3b45af8df57bda25d6a81cbc7eef098feac55db271136d2d4bc58a5ea955",
+      "raw_hash": "d0c18e8fe1502c9405d09f50179b27179300f80ef7975c79834ef0ff36e98030",
       "import_members": [
         "pathlib.Path"
       ]

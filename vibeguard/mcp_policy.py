@@ -8,11 +8,15 @@ from .git_utils import GitIntegration
 
 
 class WorkspacePolicy:
+    READS = {"vibeguard_check", "vibeguard_validate_code", "vibeguard_get_contracts",
+             "vibeguard_get_invariants", "vibeguard_remediate"}
     WRITES = {"vibeguard_baseline", "vibeguard_checkpoint", "vibeguard_rewind"}
 
     def __init__(self, root, extra, permissions, approve):
         self.roots = {root, *(Path(p).resolve(strict=True) for p in extra)}
-        self.allowed = self.WRITES if permissions is None else set(permissions)
+        self.allowed = frozenset(permissions or ())
+        if not self.allowed.issubset(self.WRITES):
+            raise ValueError("Unknown MCP write permission")
         self.approve = approve
 
     def resolve(self, project):
@@ -22,7 +26,9 @@ class WorkspacePolicy:
         return root
 
     def permits(self, name):
-        return name not in self.WRITES or name in self.allowed
+        if name == "vibeguard_rewind" and not callable(self.approve):
+            return False
+        return name in self.READS or name in self.allowed
 
     def authorize(self, name, root, args):
         if not self.permits(name):

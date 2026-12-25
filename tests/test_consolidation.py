@@ -97,7 +97,8 @@ class Consolidation(unittest.TestCase):
                 GuardConfig.from_dict({'rules': [dict(id='r', description='r', rule_type=kind)]})
 
     def test_mcp_scope(self):
-        server = MCPServer(str(self.root))
+        server = MCPServer(str(self.root), permissions={'vibeguard_baseline', 'vibeguard_checkpoint', 'vibeguard_rewind'},
+                           approve_rewind=lambda *_: True)
         for tool in server.list_tools():
             with self.assertRaises(ValueError):
                 server.call_tool(tool['name'], {'project_root': str(self.base),
@@ -165,7 +166,8 @@ class Consolidation(unittest.TestCase):
         self.commit()
         other = self.base / 'other'
         other.mkdir()
-        server = MCPServer(str(self.root), allowed_roots=[other, self.src.parent])
+        server = MCPServer(str(self.root), allowed_roots=[other, self.src.parent],
+                           permissions={'vibeguard_baseline', 'vibeguard_checkpoint'})
         server.call_tool('vibeguard_baseline', {'project_root': str(other)})
         self.assertTrue((other / '.vibeguard/baseline.json').exists())
         with self.assertRaises(ValueError):
@@ -214,3 +216,83 @@ class Consolidation(unittest.TestCase):
         with patch('sys.stdin', io.StringIO(json.dumps(request) + '\n')), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(['mcp', '--project', str(self.root), '--read-only']), 0)
         self.assertEqual(len(json.loads(out.getvalue())['result']['tools']), 5)
+
+    def test_default_permissions_deny_all_writes(self):
+        server = MCPServer(str(self.root), approve_rewind=lambda *_: True)
+        self.assertEqual(len(server.list_tools()), 5)
+        for operation in ('baseline', 'checkpoint', 'rewind'):
+            with self.assertRaises(ValueError):
+                server.call_tool('vibeguard_' + operation, {'approved': True})
+        self.assertFalse((self.root / '.vibeguard').exists())
+
+    def test_cli_permissions_are_individual_and_host_only(self):
+        request = dict(jsonrpc='2.0', id=1, method='tools/list')
+        for flags, expected in [
+            ([], set()),
+            (['--allow-root', str(self.base)], set()),
+            (['--allow-write', 'checkpoint'], {'vibeguard_checkpoint'}),
+            (['--allow-write', 'baseline', '--allow-write', 'checkpoint'],
+             {'vibeguard_baseline', 'vibeguard_checkpoint'}),
+        ]:
+            with patch('sys.stdin', io.StringIO(json.dumps(request) + '\n')), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(['mcp', '--project', str(self.root)] + flags), 0)
+            tools = {tool['name'] for tool in json.loads(out.getvalue())['result']['tools']}
+            self.assertEqual(len(tools), 5 + len(expected))
+            self.assertEqual(tools & {'vibeguard_baseline', 'vibeguard_checkpoint', 'vibeguard_rewind'}, expected)
+
+    def test_rewind_requires_host_approval_even_when_requested(self):
+        for callback in (None, lambda *_: False):
+            server = MCPServer(str(self.root), permissions=['vibeguard_rewind'], approve_rewind=callback)
+            with self.assertRaises(ValueError), patch('vibeguard.rewind.CheckpointManager') as manager:
+                server.call_tool('vibeguard_rewind', {'approved': True, 'confirm': True})
+            manager.assert_not_called()
+
+    def ci(self, *options):
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            code = main(['ci', '--project', str(self.root), '--no-comment-pr', '--no-create-patch',
+                         '--no-fail-on-drift', *options])
+        return code, buf.getvalue()
+
+    def test_only_api_breakage_may_be_advisory(self):
+        self.commit()
+        self.src.write_text('def replacement(): return 2\n')
+        code, raw = self.ci('--json')
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(raw)['status'], 'FAIL')
+        for statement, category in [
+            ('import missing_vibeguard_dependency_123', 'hallucinated_import'),
+            ('def broken(:', 'stub_injected'),
+            ("key = 'sk_" + "live_" + "1234567890abcdef1234567890'", 'secret_leak'),
+        ]:
+            with self.subTest(category=category):
+                self.src.write_text(statement + '\n')
+                code, raw = self.ci('--json')
+                self.assertEqual(code, 1)
+                categories = {f['category'] for f in json.loads(raw)['findings']}
+                self.assertTrue({category, 'api_breakage'}.issubset(categories))
+                self.assertEqual(self.ci()[0], 1)
+
+    def test_no_fail_does_not_waive_rules_or_operational_errors(self):
+        self.assertEqual(self.ci('--require-baseline', '--json')[0], 1)
+        rule = dict(id='r', description='r', rule_type='max_lines', parameters={'max': 1})
+        policy = self.root / '.vibeguard.json'
+        policy.write_text(json.dumps({'rules': [rule]}))
+        self.src.write_text('x=1\ny=2\n')
+        self.assertEqual(self.ci('--json')[0], 1)
+        rule['rule_type'] = 'max_complexity'
+        policy.write_text(json.dumps({'rules': [rule]}))
+        (self.root / 'file.js').write_text('function f() {return 1;}')
+        code, raw = self.ci('--json')
+        self.assertEqual((code, json.loads(raw)['status']), (1, 'INCOMPLETE'))
+
+    def test_pr_reference_uses_base_commit_instead_of_candidate(self):
+        self.commit()
+        approved = self.base / 'approved.json'
+        with approved.open('wb') as dest:
+            subprocess.run(['git', 'show', 'HEAD:.vibeguard/baseline.json'], cwd=self.root,
+                           check=True, stdout=dest)
+        self.src.write_text('def replacement(): return 2\n')
+        self.engine.save_baseline()
+        self.assertEqual(json.loads(self.ci('--json')[1])['status'], 'PASS')
+        _, raw = self.ci('--require-baseline', '--baseline', str(approved), '--json')
+        self.assertEqual(json.loads(raw)['findings'][0]['category'], 'api_breakage')

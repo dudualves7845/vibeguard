@@ -67,7 +67,9 @@ class TestMCPServer(unittest.TestCase):
             "def calculate_total(a, b):\n    return a + b\n\ndef exported_api():\n    return 'ok'\n",
             encoding="utf-8",
         )
-        self.server = MCPServer(project_path=str(self.root))
+        self.server = MCPServer(project_path=str(self.root),
+                                permissions={"vibeguard_baseline", "vibeguard_checkpoint", "vibeguard_rewind"},
+                                approve_rewind=lambda *_: False)
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir, ignore_errors=True)

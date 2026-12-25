@@ -177,15 +177,21 @@ vibeguard mcp --install-cursor
 vibeguard mcp --install-antigravity
 ```
 
-**Ferramentas MCP Expostas para Modelos de IA:**
+O servidor inicia em **somente leitura**. Para permitir uma operação de
+escrita, use `vibeguard mcp --allow-write checkpoint` ou
+`vibeguard mcp --allow-write baseline`. Repita a opção para permitir ambas.
+`--allow-root` só amplia o conjunto de projetos. O Rewind via MCP exige
+integração com um host que autorize a operação de forma independente.
+
+**Ferramentas MCP e permissões**
 - `vibeguard_check`: Executa auditoria de drift completa ou focada (`staged`, `diff`) e retorna findings estruturados.
 - `vibeguard_validate_code`: Valida código proposto antes de salvar em disco (detecta contratos deletados, imports alucinados, stubs vazios e vazamento de credenciais).
 - `vibeguard_get_contracts`: Retorna assinaturas e parâmetros de símbolos protegidos de arquivos ou de todo o workspace.
 - `vibeguard_get_invariants`: Retorna regras arquiteturais configuradas no `.vibeguard.json`.
-- `vibeguard_baseline`: Captura ou atualiza o snapshot arquitetural de baseline.
+- `vibeguard_baseline` (escrita): Captura ou atualiza o snapshot arquitetural de baseline.
 - `vibeguard_remediate`: Gera orientação e patch unificado com anotações; não restaura implementações ausentes.
-- `vibeguard_checkpoint`: Captura o estado da sessão antes de alterações.
-- `vibeguard_rewind`: Restaura um checkpoint específico ou volta passos no histórico.
+- `vibeguard_checkpoint` (escrita): Captura o estado da sessão antes de alterações.
+- `vibeguard_rewind` (host com aprovação): Restaura um checkpoint específico ou volta passos no histórico.
 
 O transporte stdio usa uma mensagem JSON por linha. `vibeguard_validate_code`
 exige `file_path` e `content` e utiliza as mesmas regras do motor de auditoria.
@@ -244,6 +250,12 @@ Modelos de IA frequentemente geram funções com nomes idênticos no mesmo arqui
 O VibeGuard identifica declarações duplicadas e alerta como violação de invariante (`duplicate_declaration`), impedindo bugs silenciosos.
 
 ### 12. GitHub Action Oficial para Pull Requests (`action.yml`)
+
+`fail-on-drift: false` e `ci --no-fail-on-drift` permitem saída zero somente
+quando todos os achados bloqueadores forem erros de contrato `api_breakage`.
+O relatório ainda identifica a violação. Falhas operacionais, análises
+incompletas, achados críticos e outros erros continuam bloqueando.
+
 Bloqueie pull requests com regressões ou código alucinado e receba um relatório no PR:
 
 ```yaml

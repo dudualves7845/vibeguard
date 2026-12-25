@@ -7,7 +7,7 @@ branding:
 
 inputs:
   fail-on-drift:
-    description: 'Exit with non-zero status if blocking drift or broken invariants are found'
+    description: 'Block API drift too. Other blocking issues always fail.'
     required: false
     default: 'true'
   comment-pr:

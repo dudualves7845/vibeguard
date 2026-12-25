@@ -1,13 +1,5 @@
-"""Official GitHub Action & CI Runner for VibeGuard Pull Requests.
+"""GitHub Action runner, annotations, summaries and PR comments."""
 
-Zero-dependency integration for GitHub Actions:
-- Renders rich GitHub Step Summary ($GITHUB_STEP_SUMMARY).
-- Emits GitHub workflow annotations (::error, ::warning).
-- Posts/updates single sticky PR comment (<!-- vibeguard-pr-comment -->).
-- Outputs CI artifacts and remediation patches.
-"""
-
-from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -323,7 +315,9 @@ def run_ci_audit(args: Any = None) -> int:
     project_root = Path(target_project).resolve() if target_project else Path.cwd()
 
     fail_flag = getattr(args, "fail_on_drift", None)
-    fail_on_drift = str_to_bool(fail_flag, default=True) if fail_flag is not None else str_to_bool(os.environ.get("INPUT_FAIL_ON_DRIFT"), default=True)
+    if fail_flag is None:
+        fail_flag = os.environ.get("INPUT_FAIL_ON_DRIFT", "true")
+    fail_on_drift = str(fail_flag).strip().lower() not in ("false", "0", "no", "n", "off")
     comment_flag = getattr(args, "comment_pr", None)
     comment_pr = str_to_bool(comment_flag, default=True) if comment_flag is not None else str_to_bool(os.environ.get("INPUT_COMMENT_PR"), default=True)
     patch_flag = getattr(args, "create_patch", None)
@@ -341,7 +335,11 @@ def run_ci_audit(args: Any = None) -> int:
         raise ValueError("Required baseline unavailable")
     report = engine.evaluate(baseline=baseline)
 
-    fail_on_drift = fail_on_drift or report.status == "INCOMPLETE"
+    # Only a report blocked exclusively by non-critical API drift can be advisory.
+    blockers = [f for f in report.findings if f.severity in ("error", "critical")]
+    advisory = (not fail_on_drift and report.status == "FAIL" and bool(blockers) and
+                all(f.category == "api_breakage" and f.severity == "error" for f in blockers))
+    exit_code = int(report.has_blocking_errors and not advisory)
     annotations = RemediationGenerator.export_github_annotations(report)
     if annotations and not getattr(args, "json", False):
         print(annotations)
@@ -367,11 +365,11 @@ def run_ci_audit(args: Any = None) -> int:
 
     if getattr(args, "json", False):
         print(json.dumps(report.to_dict(), indent=2))
-        return int(report.has_blocking_errors and fail_on_drift)
+        return exit_code
 
     if report.has_blocking_errors:
-        print(f"❌ [VibeGuard CI] Audit failed with {blocking_count} blocking issue(s).")
-        return 1 if fail_on_drift else 0
+        print("API drift reported in advisory mode." if advisory else f"❌ [VibeGuard CI] Audit failed with {blocking_count} blocking issue(s).")
+        return exit_code
     if report.total_findings > 0:
         print(f"⚠️ [VibeGuard CI] Audit passed with {report.warning_count} non-blocking warning(s).")
         return 0
@@ -387,7 +385,10 @@ def normalize_ci_bool_flags(args_list: List[str]) -> List[str]:
         eq = next((f for f in flags if arg.lower().startswith(f"{f}=")), None)
         if eq:
             val = arg[len(eq) + 1:].lower()
-            res.append(eq if val in ("true", "1", "yes", "y", "on") else f"--no-{eq[2:]}")
+            if val in ("false", "0", "no", "n", "off"):
+                res.append(f"--no-{eq[2:]}")
+            else:
+                res.append(eq if str_to_bool(val) else arg)
         elif arg in flags and i + 1 < len(args_list) and args_list[i + 1].lower() in ("true", "false", "1", "0", "yes", "no"):
             res.append(arg if args_list[i + 1].lower() in ("true", "1", "yes", "y", "on") else f"--no-{arg[2:]}")
             i += 1
@@ -395,4 +396,3 @@ def normalize_ci_bool_flags(args_list: List[str]) -> List[str]:
             res.append(arg)
         i += 1
     return res
-

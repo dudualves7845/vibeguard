@@ -1,6 +1,6 @@
 # Consolidação P0/P1 do VibeGuard
 
-A referência inicial foi o commit `ba0a332`. A validação local em Linux passou.
+A referência inicial foi o commit `ba0a332`. O commit `10e934f` preserva a primeira validação local em Linux.
 A aprovação multiplataforma depende da execução nativa dos workflows no Windows e no macOS.
 
 ## Política de auditoria
@@ -36,8 +36,10 @@ ou caminhos personalizados indisponíveis geram erro.
 | SKIPPED | Escopo incremental vazio após consulta válida |
 
 `check` retorna 1 para FAIL, ERROR e INCOMPLETE. A opção de CI
-`--no-fail-on-drift` permite não bloquear por FAIL. Erros operacionais e
-análises incompletas continuam bloqueando. Em modo JSON, consuma o documento
+`--no-fail-on-drift` permite saída zero em FAIL somente se todos os bloqueadores tiverem
+categoria `api_breakage` e severidade `error`. O JSON conserva FAIL e os
+achados. Qualquer outro erro ou achado crítico, mesmo misturado com deriva,
+continua bloqueando, assim como ERROR e INCOMPLETE. Em modo JSON, consuma o documento
 da saída padrão e mantenha diagnósticos separados.
 
 Em `coverage`, `discovered` conta entradas de arquivos nos diretórios visitados.
@@ -57,13 +59,14 @@ de credenciais e chamadas perigosas continuam independentes.
 ## MCP
 
 O servidor aceita a raiz inicial e as raízes adicionais exatas fornecidas pelo
-host com `--allow-root`. Use `vibeguard mcp --read-only` para permitir apenas
-as cinco consultas. O modo padrão admite atualização de baseline e checkpoint.
+host com `--allow-root`. A CLI e o servidor Python habilitam apenas as cinco consultas por padrão.
+`--read-only` mantém esse modo explicitamente. O host pode conceder
+`--allow-write baseline` e `--allow-write checkpoint` separadamente ou juntos.
 Checkpoints e restaurações precisam de autorização na raiz do repositório.
 
 Ao incorporar `MCPServer`, forneça `allowed_roots` e `permissions` com os
-nomes das operações de escrita autorizadas. Uma coleção vazia desativa
-escritas. Rewind exige também que o host forneça `approve_rewind(root, args)`
+nomes das operações de escrita autorizadas. A omissão ou coleção vazia desativa
+escritas. Rewind exige `vibeguard_rewind` em `permissions` e também que o host forneça `approve_rewind(root, args)`
 e confirme aquela operação com retorno booleano verdadeiro. A CLI stdio
 comum não fornece esse callback e recusa restauração via MCP. O argumento
 enviado por um agente não serve de aprovação. O Rewind pela CLI continua disponível.
@@ -73,7 +76,7 @@ a estrutura e usa substituição atômica. Proteja os backups como o arquivo
 original. A política local de caminhos não substitui isolamento pelo sistema
 operacional, especialmente em diretórios modificados simultaneamente.
 
-## Migração e evidências
+## Migração e evidências do commit 10e934f
 
 O esquema 2 utiliza chaves relativas POSIX e preserva barras invertidas
 literais no POSIX. A leitura legada interpreta separadores Windows. Colisões
@@ -111,3 +114,16 @@ verificou 31 arquivos e as duas incrementais verificaram 14 cada, sem achados.
 A matriz de CI inclui Linux, Windows e macOS. A execução em runners remotos,
 a postagem em PR e a publicação não foram realizadas. O filtro de branch já
 incluía main. As melhorias P2 de parsers e desempenho continuam fora desta etapa.
+
+## Revisão antes da validação nativa
+
+A revisão posterior a `10e934f` mantém os 169 contratos públicos. Os seis
+testes adicionais verificam permissões padrão, concessões individuais, aprovação
+do Rewind, bloqueios mistos, erros operacionais e seleção da referência do PR.
+A suíte local passou com 293 testes. Cada runner de portabilidade executa
+`python tests/verify_install.py` para instalar o conteúdo do commit em um
+ambiente virtual temporário e verificar a CLI e os recursos do painel.
+O workflow do PR verifica o identificador do blob extraído do commit de destino.
+
+A Etapa 1 permanece aberta até a validação nativa no Linux, no Windows e no
+macOS e a confirmação do workflow no PR. Mantenha P2 fora desta consolidação.

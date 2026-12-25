@@ -225,10 +225,10 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     if getattr(args, "install_antigravity", False):
         print(colorize(f"✨ Installed Antigravity MCP configuration to {install_antigravity_config()}", GREEN))
         return 0
-    if getattr(args, "read_only", False) or getattr(args, "allow_root", None):
+    if getattr(args, "allow_write", None) or getattr(args, "allow_root", None):
         from .mcp import MCPServer
         server = MCPServer(str(target) if target else None, allowed_roots=args.allow_root,
-                           permissions=() if args.read_only else None)
+                           permissions={"vibeguard_" + op for op in args.allow_write})
         server.run_loop(sys.stdin, sys.stdout)
         return 0
     return run_mcp_server(project_path=str(target) if target else None)
@@ -341,7 +341,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_mcp = subparsers.add_parser("mcp", help="Native Model Context Protocol (MCP) stdio server")
     _add_proj(p_mcp)
-    p_mcp.add_argument("--read-only", action="store_true", help="Disable all MCP writes")
+    access = p_mcp.add_mutually_exclusive_group()
+    access.add_argument("--read-only", action="store_true", help="Disable all MCP writes (default)")
+    access.add_argument("--allow-write", action="append", choices=("baseline", "checkpoint"), default=[],
+                        help="Enable a specific MCP write operation (repeatable)")
     p_mcp.add_argument("--allow-root", action="append", default=[], help="Additional trusted project root")
     for flg, hlp in [
         ("--config-snippet", "Print MCP configuration snippets for Cursor, Claude, Antigravity"),
@@ -362,7 +365,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         p_ci = subparsers.add_parser(name, help=hlp)
         _add_proj(p_ci)
         p_ci.add_argument("--require-baseline", action="store_true")
-        for flg, dsc in [("--fail-on-drift", "Exit non-zero on blocking issues"), ("--comment-pr", "Post or update sticky PR comment"), ("--create-patch", "Generate remediation patch")]:
+        for flg, dsc in [("--fail-on-drift", "Block API drift too (other blocking issues always fail)"), ("--comment-pr", "Post or update sticky PR comment"), ("--create-patch", "Generate remediation patch")]:
             dest = flg[2:].replace("-", "_")
             group = p_ci.add_mutually_exclusive_group()
             group.add_argument(flg, dest=dest, action="store_true", default=None, help=dsc)
