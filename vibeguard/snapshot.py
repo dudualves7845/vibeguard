@@ -18,7 +18,7 @@ from .config import GuardConfig
 
 
 _ANALYZER_CACHE_VERSION = 1
-_ANALYSIS_CACHE_MAX_ENTRIES = 512
+_ANALYSIS_CACHE_MAX_ENTRIES = 10000
 
 
 @dataclass
