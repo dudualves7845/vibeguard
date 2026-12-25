@@ -207,6 +207,9 @@ class TestVibeRewind(unittest.TestCase):
         (self.root / "module.py").write_text("changed by ai\n", encoding="utf-8")
 
         # Rewind tool
+        with self.assertRaises(ValueError):
+            server.call_tool("vibeguard_rewind", {"checkpoint_id": cp_id})
+        server = MCPServer(str(self.root), approve_rewind=lambda root, args: root == self.root.resolve() and args["checkpoint_id"] == cp_id)
         rw_res = server.call_tool("vibeguard_rewind", {"checkpoint_id": cp_id})
         self.assertEqual(rw_res["status"], "success")
         self.assertEqual((self.root / "module.py").read_text(encoding="utf-8"), "def hello():\n    return 'hello'\n")

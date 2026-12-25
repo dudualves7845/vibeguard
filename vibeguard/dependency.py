@@ -128,6 +128,8 @@ class DependencyChecker:
     def _load_go_modules(self) -> Set[str]:
         mods: Set[str] = set()
         for mod_file in self.project_root.glob("**/go.mod"):
+            if mod_file.is_symlink():
+                raise ValueError("Linked dependency manifest")
             try:
                 with open(mod_file, "r", encoding="utf-8") as f:
                     in_require = False
@@ -156,6 +158,8 @@ class DependencyChecker:
     def _load_rust_crates(self) -> Set[str]:
         crates: Set[str] = set()
         for cargo_file in self.project_root.glob("**/Cargo.toml"):
+            if cargo_file.is_symlink():
+                raise ValueError("Linked dependency manifest")
             try:
                 if tomllib is not None:
                     with open(cargo_file, "rb") as f:
@@ -190,6 +194,8 @@ class DependencyChecker:
         # Look for root package.json as well as nested package.json (monorepos)
         pkg_files = list(self.project_root.glob("**/package.json"))
         for pkg_file in pkg_files:
+            if pkg_file.is_symlink():
+                raise ValueError("Linked dependency manifest")
             if "node_modules" in pkg_file.parts:
                 continue
             try:
@@ -232,6 +238,8 @@ class DependencyChecker:
 
         # Inspect requirements.txt (root and subdirectories)
         for req_file in self.project_root.glob("**/requirements*.txt"):
+            if req_file.is_symlink():
+                raise ValueError("Linked dependency manifest")
             if ".venv" in req_file.parts or "venv" in req_file.parts:
                 continue
             try:
@@ -245,11 +253,15 @@ class DependencyChecker:
 
         # Inspect pyproject.toml if present
         pyproject_file = self.project_root / "pyproject.toml"
+        if pyproject_file.is_symlink():
+            raise ValueError("Linked dependency manifest")
         if pyproject_file.exists():
             try:
                 if tomllib is not None:
                     with open(pyproject_file, "rb") as f:
                         toml_data = tomllib.load(f)
+                    for dep in toml_data.get("build-system", {}).get("requires", []):
+                        add_pkg(dep)
                     for dep in toml_data.get("project", {}).get("dependencies", []):
                         add_pkg(dep)
                     for group in toml_data.get("project", {}).get("optional-dependencies", {}).values():

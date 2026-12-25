@@ -105,7 +105,7 @@ class VibeGuardService:
             "baseline": baseline_info,
             "total_files": total_files,
             "total_symbols": total_symbols,
-            "last_check_status": "clean" if (self.last_report and self.last_report.total_findings == 0) else ("drifted" if self.last_report else "unknown"),
+            "last_check_status": "clean" if (self.last_report and self.last_report.status == "PASS") else ("drifted" if self.last_report else "unknown"),
         }
 
     @project_operation
@@ -117,6 +117,7 @@ class VibeGuardService:
         sarif: bool = False,
     ) -> Dict[str, Any]:
         """Runs invariant and drift evaluation against baseline/working tree."""
+        self.last_report = None
         report, baseline = evaluate_project(self.project_root, staged=staged, diff=diff)
         self.last_report = report
 

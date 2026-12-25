@@ -346,3 +346,5 @@ só podem ser comparados depois de uma atualização intencional da baseline.
 O histórico das falhas e correções está em [AUDITORIA.md](AUDITORIA.md) e
 [CORRECOES.md](CORRECOES.md).
 
+
+Consulte a [política de auditoria, migração de baseline e permissões MCP](CONSOLIDACAO.md).

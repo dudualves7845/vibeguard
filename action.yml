@@ -22,6 +22,10 @@ inputs:
     description: 'Upload .patch artifact for automatic AI drift remediation'
     required: false
     default: 'true'
+  require-baseline:
+    description: Fail if no baseline is available
+    required: false
+    default: "false"
   baseline-file:
     description: 'Path to VibeGuard baseline snapshot'
     required: false
@@ -52,6 +56,7 @@ runs:
         INPUT_COMMENT_PR: ${{ inputs.comment-pr }}
         INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUT_CREATE_PATCH: ${{ inputs.create-patch }}
+        INPUT_REQUIRE_BASELINE: ${{ inputs.require-baseline }}
         INPUT_BASELINE_FILE: ${{ inputs.baseline-file }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VIBEGUARD_ACTION_PATH: ${{ github.action_path }}

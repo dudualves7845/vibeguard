@@ -64,15 +64,20 @@ exit 0
         try:
             res = subprocess.run(
                 ["git", "rev-parse", "--is-inside-work-tree"],
+                env=dict(os.environ, LC_ALL="C"),
                 cwd=str(self.repo_root),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 check=False,
             )
+            if res.returncode and "not a git repository" not in res.stderr.lower():
+                raise RuntimeError("Git repository query failed: " + res.stderr.strip())
             return res.returncode == 0 and res.stdout.strip() == "true"
-        except Exception:
-            return False
+        except FileNotFoundError:
+            if not self.repo_root.is_dir():
+                return False
+            raise
 
     def get_git_dir(self) -> Optional[Path]:
         """Resolves .git directory path (supports submodules/worktrees)."""
@@ -100,6 +105,7 @@ exit 0
         try:
             res = subprocess.run(
                 ["git", "rev-parse", "--show-toplevel"],
+                env=dict(os.environ, LC_ALL="C"),
                 cwd=str(self.repo_root),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -108,19 +114,19 @@ exit 0
             )
             if res.returncode == 0 and res.stdout.strip():
                 return Path(res.stdout.strip()).resolve()
-        except Exception:
-            pass
-        return self.repo_root
+        except OSError as exc:
+            raise RuntimeError(f"Cannot locate Git root: {exc}") from exc
+        if "not a git repository" in res.stderr.lower():
+            return self.repo_root
+        raise RuntimeError("Cannot locate Git root: " + res.stderr.strip())
 
-    def _parse_porcelain_v1_status(self) -> Tuple[List[str], List[str]]:
+    def _parse_porcelain_v1_status(self, root=None) -> Tuple[List[str], List[str]]:
         """Parses git status --porcelain=v1 in a single invocation.
         
         Returns:
             Tuple of (staged_files, all_changed_files)
         """
-        if not self.is_git_repo():
-            return [], []
-        root = self.get_git_root()
+        root = root or self.get_git_root()
 
         try:
             res = subprocess.run(
@@ -131,8 +137,10 @@ exit 0
                 check=False,
             )
             if res.returncode != 0:
-                return [], []
+                raise RuntimeError("Git status failed: " + os.fsdecode(res.stderr).strip())
 
+            if res.stdout and not res.stdout.endswith(b"\0"):
+                raise RuntimeError("Truncated Git status")
             parts = res.stdout.split(b"\0")
             staged_set: Set[str] = set()
             changed_set: Set[str] = set()
@@ -143,14 +151,17 @@ exit 0
                 if not entry:
                     i += 1
                     continue
+                if len(entry) < 4 or entry[2:3] != b" ":
+                    raise RuntimeError("Malformed Git status")
                 status = entry[:2].decode("utf-8", errors="replace")
                 path = os.fsdecode(entry[3:])
                 i += 1
                 orig_path: Optional[str] = None
                 if "R" in status or "C" in status:
-                    if i < len(parts):
-                        orig_path = os.fsdecode(parts[i])
-                        i += 1
+                    if i >= len(parts) or not parts[i]:
+                        raise RuntimeError("Missing Git rename source")
+                    orig_path = os.fsdecode(parts[i])
+                    i += 1
 
                 # Staged changes: index column is not ' ' and not '?'
                 if status[0] not in (" ", "?", "!"):
@@ -164,8 +175,8 @@ exit 0
                     changed_set.add(orig_path)
 
             return sorted(list(staged_set)), sorted(list(changed_set))
-        except Exception:
-            return [], []
+        except OSError as exc:
+            raise RuntimeError(f"Git status failed: {exc}") from exc
 
     def get_staged_files(self) -> List[str]:
         """Returns list of staged relative file paths relative to git root."""

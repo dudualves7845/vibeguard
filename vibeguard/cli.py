@@ -98,6 +98,10 @@ def _print_report(report: DriftReport, scope_name: str = "") -> None:
         print(colorize("ℹ️  [VibeGuard] Notice: No baseline snapshot found. Contract drift checks are unanchored.\n"
                        "   👉 Run `vibeguard baseline` to lock in API contracts and enable regression tracking.", YELLOW))
 
+    if report.status in ("INCOMPLETE", "SKIPPED"):
+        print(f"{report.status}: {report.coverage}")
+        if not report.total_findings:
+            return
     if report.total_findings == 0:
         if report.has_baseline:
             ts_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(report.baseline_timestamp)) if report.baseline_timestamp else "unknown"
@@ -221,6 +225,12 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     if getattr(args, "install_antigravity", False):
         print(colorize(f"✨ Installed Antigravity MCP configuration to {install_antigravity_config()}", GREEN))
         return 0
+    if getattr(args, "read_only", False) or getattr(args, "allow_root", None):
+        from .mcp import MCPServer
+        server = MCPServer(str(target) if target else None, allowed_roots=args.allow_root,
+                           permissions=() if args.read_only else None)
+        server.run_loop(sys.stdin, sys.stdout)
+        return 0
     return run_mcp_server(project_path=str(target) if target else None)
 
 
@@ -331,6 +341,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_mcp = subparsers.add_parser("mcp", help="Native Model Context Protocol (MCP) stdio server")
     _add_proj(p_mcp)
+    p_mcp.add_argument("--read-only", action="store_true", help="Disable all MCP writes")
+    p_mcp.add_argument("--allow-root", action="append", default=[], help="Additional trusted project root")
     for flg, hlp in [
         ("--config-snippet", "Print MCP configuration snippets for Cursor, Claude, Antigravity"),
         ("--install-cursor", "Automatically generate or update .cursor/mcp.json in current project"),
@@ -349,6 +361,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name, hlp in [("ci", "CI invariant & drift audit for pull requests"), ("action", "Alias for 'ci'")]:
         p_ci = subparsers.add_parser(name, help=hlp)
         _add_proj(p_ci)
+        p_ci.add_argument("--require-baseline", action="store_true")
         for flg, dsc in [("--fail-on-drift", "Exit non-zero on blocking issues"), ("--comment-pr", "Post or update sticky PR comment"), ("--create-patch", "Generate remediation patch")]:
             dest = flg[2:].replace("-", "_")
             group = p_ci.add_mutually_exclusive_group()
@@ -371,7 +384,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return args.func(args)
     except (ValueError, OSError, RuntimeError) as exc:
         if getattr(args, "json", False):
-            print(json.dumps({"error": str(exc), "has_blocking_errors": True,
+            print(json.dumps({"status": "ERROR", "coverage": getattr(exc, "coverage", {}),
+                              "error": str(exc), "has_blocking_errors": True,
                               "total_findings": 1, "error_count": 1}))
         else:
             print(f"VibeGuard error: {exc}", file=sys.stderr)

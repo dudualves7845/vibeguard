@@ -228,7 +228,9 @@ pub fn ping() -> u8 { 1 }
     def test_unserializable_rule_parameters_do_not_truncate_previous_configuration(self):
         path = self.root / "config.json"
         path.write_text('{"project_name":"previous"}')
-        config = GuardConfig(project_name="new", rules=[IntentRule(id="custom", description="custom", rule_type="custom", parameters={"value": object()})])
+        rule = IntentRule(id="test", description="test", rule_type="max_lines", parameters={"max": 1})
+        config = GuardConfig(project_name="new", rules=[rule])
+        rule.parameters["max"] = object()
         with self.assertRaises((TypeError, ValueError)):
             config.save_to_file(str(path))
         self.assertEqual(path.read_text(), '{"project_name":"previous"}')

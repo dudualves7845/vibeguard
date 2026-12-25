@@ -62,6 +62,8 @@ class TestAuditRegressions(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_staged_deleted_file_is_not_restored_by_unstaged_copy(self):
+        self.git("add", ".vibeguard/baseline.json")
+        self.git("commit", "-m", "approved reference")
         self.git("rm", "app.py")
         self.source.write_text(self.clean)
         code, _ = self.cli("check", "--project", str(self.root), "--staged")

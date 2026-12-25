@@ -270,20 +270,13 @@ def post_or_update_pr_comment(
 
 
 def _load_ci_baseline(project_root: Path, baseline_arg: Optional[str], engine: DriftEngine) -> Optional[ProjectSnapshot]:
-    """Loads baseline snapshot from configured path or fallback engine."""
-    if baseline_arg:
-        bp = Path(baseline_arg)
-        if not bp.is_absolute():
-            bp = project_root / bp
-        if bp.exists():
-            try:
-                with open(bp, "r", encoding="utf-8") as f:
-                    return ProjectSnapshot.from_dict(json.load(f))
-            except Exception as e:
-                sys.stderr.write(f"Warning: Failed to load baseline from {bp}: {e}\n")
-        else:
-            sys.stderr.write(f"Warning: Configured baseline file not found at {bp}\n")
-    return engine.snapshot_engine.load_baseline()
+    if not baseline_arg or baseline_arg == DEFAULT_BASELINE_FILE:
+        return engine.snapshot_engine.load_baseline()
+    bp = project_root / baseline_arg
+    if bp.is_symlink() or not bp.is_file():
+        raise ValueError(f"Configured baseline unavailable: {bp}")
+    from .snapshot import load_reference
+    return load_reference(json.loads(bp.read_text(encoding="utf-8")), project_root)
 
 
 def _generate_patch_file(
@@ -343,10 +336,14 @@ def run_ci_audit(args: Any = None) -> int:
 
     engine = DriftEngine(str(project_root))
     baseline = _load_ci_baseline(project_root, baseline_arg, engine)
+    if baseline is None and (getattr(args, "require_baseline", False) is True or
+                             str_to_bool(os.environ.get("INPUT_REQUIRE_BASELINE"), default=False)):
+        raise ValueError("Required baseline unavailable")
     report = engine.evaluate(baseline=baseline)
 
+    fail_on_drift = fail_on_drift or report.status == "INCOMPLETE"
     annotations = RemediationGenerator.export_github_annotations(report)
-    if annotations:
+    if annotations and not getattr(args, "json", False):
         print(annotations)
 
     patch_created = _generate_patch_file(report, project_root, baseline, create_patch, patch_file_arg)
@@ -364,10 +361,13 @@ def run_ci_audit(args: Any = None) -> int:
 
     if comment_pr:
         repo, pr_num = detect_pr_context(repo_override=getattr(args, "repo", None), pr_override=getattr(args, "pr", None))
-        _dispatch_pr_comment(report, base_file_label, patch_created, repo, pr_num, token)
+        from contextlib import redirect_stdout
+        with redirect_stdout(sys.stderr if getattr(args, "json", False) else sys.stdout):
+            _dispatch_pr_comment(report, base_file_label, patch_created, repo, pr_num, token)
 
     if getattr(args, "json", False):
         print(json.dumps(report.to_dict(), indent=2))
+        return int(report.has_blocking_errors and fail_on_drift)
 
     if report.has_blocking_errors:
         print(f"❌ [VibeGuard CI] Audit failed with {blocking_count} blocking issue(s).")
