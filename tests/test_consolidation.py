@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from vibeguard.analyzer import CodeAnalyzer
 from vibeguard.cli import main
 from vibeguard.config import GuardConfig
 from vibeguard.evaluation import evaluate_project
@@ -90,6 +91,27 @@ class Consolidation(unittest.TestCase):
             self.skipTest('symlinks unavailable')
         with self.assertRaises(ValueError):
             self.engine.create_snapshot()
+
+    def test_snapshot_cache_reuses_unchanged_analysis_without_disk_writes(self):
+        for index in range(6):
+            (self.root / f'module_{index}.py').write_text(f'def keep_{index}(): return {index}\n')
+
+        with patch('vibeguard.snapshot.CodeAnalyzer.analyze_file', wraps=CodeAnalyzer.analyze_file) as analyze:
+            first = self.engine.create_snapshot()
+            self.assertEqual(analyze.call_count, 7)
+            first.files['src with spaces/nível/a.py']['symbols'].clear()
+
+            second = self.engine.create_snapshot()
+            self.assertEqual(analyze.call_count, 7)
+            self.assertTrue(second.files['src with spaces/nível/a.py']['symbols'])
+
+            changed = self.root / 'module_2.py'
+            changed.write_text('def changed(): return 99\n')
+            third = self.engine.create_snapshot()
+            self.assertEqual(analyze.call_count, 8)
+            self.assertIn('changed', [symbol['name'] for symbol in third.files['module_2.py']['symbols']])
+
+        self.assertFalse((self.root / '.vibeguard').exists())
 
     def test_invalid_rule(self):
         for kind in ('security', 'pure_function', 'immutability', 'unknown', 'forbidden_import'):
