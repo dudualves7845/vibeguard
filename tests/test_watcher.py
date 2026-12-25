@@ -69,6 +69,39 @@ class TestFileWatcher(unittest.TestCase):
         changed = watcher.check_changes()
         self.assertIn("Service.java", changed)
 
+    def test_dependency_manifest_changes_recheck_all_importers(self):
+        self.config.protected_paths.append("*.js")
+        source = self.project_path / "app.js"
+        source.write_text('import fixture from "vibeguard-watch-fixture";\n', encoding="utf-8")
+        manifest = self.project_path / "package.json"
+        manifest.write_text('{"name":"watch-test"}\n', encoding="utf-8")
+        SnapshotEngine(str(self.project_path), self.config).save_baseline()
+
+        watcher = FileWatcher(str(self.project_path), self.config, poll_interval=0.1)
+        first = watcher.watch_once()
+        self.assertIn("hallucinated_import", [finding.category for finding in first.findings])
+        self.assertIn("package.json", watcher._get_fingerprint_state())
+
+        manifest.write_text(
+            '{"name":"watch-test","dependencies":{"vibeguard-watch-fixture":"1.0.0"}}\n',
+            encoding="utf-8",
+        )
+        second = watcher.watch_once()
+        self.assertIsNotNone(second)
+        self.assertNotIn("hallucinated_import", [finding.category for finding in second.findings])
+
+        manifest.write_text('{"name":"watch-test"}\n', encoding="utf-8")
+        third = watcher.watch_once()
+        self.assertIsNotNone(third)
+        self.assertIn("hallucinated_import", [finding.category for finding in third.findings])
+
+    def test_empty_project_watch_once_initializes_only_once(self):
+        self.f1.unlink()
+        watcher = FileWatcher(str(self.project_path), self.config, poll_interval=0.1)
+        first = watcher.watch_once()
+        self.assertIsNotNone(first)
+        self.assertIsNone(watcher.watch_once())
+
     def test_watcher_run_loop_with_max_iterations(self):
         watcher = FileWatcher(str(self.project_path), self.config, poll_interval=0.05, debounce_seconds=0.01)
         reports_received = []

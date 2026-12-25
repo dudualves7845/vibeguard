@@ -136,6 +136,15 @@ def _scan_error(error):
     raise error
 
 
+def _is_dependency_manifest_path(path: str) -> bool:
+    name = PurePosixPath(path).name
+    return (
+        name in ("package.json", "go.mod", "Cargo.toml")
+        or path == "pyproject.toml"
+        or (name.startswith("requirements") and name.endswith(".txt"))
+    )
+
+
 class _AnalysisCache:
     """Bounded, process-local cache of derived per-file analysis metadata."""
 
@@ -166,6 +175,7 @@ class SnapshotEngine:
         self.config = config or GuardConfig.load_from_file(str(self.root_dir / ".vibeguard.json"))
         self.store_dir = self.root_dir / ".vibeguard"
         self._analysis_cache = _AnalysisCache(_ANALYSIS_CACHE_MAX_ENTRIES)
+        self._manifest_files: Set[str] = set()
 
     def scan_files(self) -> List[Path]:
         """Finds all files in repo matching protected patterns and not ignored."""
@@ -173,6 +183,7 @@ class SnapshotEngine:
         if not self.root_dir.is_dir():
             raise ValueError("Project directory unavailable")
         self.discovered = 0
+        self._manifest_files = set()
         for root, dirs, files in os.walk(self.root_dir, onerror=_scan_error):
             self.discovered += len(files)
             rel_root = Path(root).relative_to(self.root_dir).as_posix()
@@ -203,6 +214,9 @@ class SnapshotEngine:
                     for pat in self.config.ignored_paths
                 ):
                     continue
+                if _is_dependency_manifest_path(rel_path):
+                    _check_local(self.root_dir, self.root_dir / rel_path)
+                    self._manifest_files.add(rel_path)
                 # Check if protected
                 if any(fnmatch.fnmatch(file, pat) or fnmatch.fnmatch(rel_path, pat) for pat in self.config.protected_paths):
                     _check_local(self.root_dir, self.root_dir / rel_path)

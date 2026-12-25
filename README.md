@@ -368,7 +368,7 @@ cobertura e verificações antes de enviar uma alteração.
 - **`github_action.py`**: Ação GitHub nativa e bot de PR com comentário sticky inteligente e resumos de step.
 - **`rewind.py`**: Captura e restaura disco/índice separadamente, preserva HEAD, cria safety e recusa colisões com conteúdo não capturado.
 - **`rewind_support.py`, `rewind_cli.py`**: Tratamento seguro de caminhos/árvores Git e apresentação dos comandos de checkpoint/rewind.
-- **`watcher.py`**: Monitor de arquivos que acumula alterações durante o debounce.
+- **`watcher.py`**: Monitor de arquivos que acumula alterações durante o debounce e reavalia imports quando manifests de dependências mudam.
 - **`ui_assets/`**: Interface web moderna dark-mode (HTML5, CSS3 responsivo e Vanilla JS com zero dependências externas).
 
 Baselines antigas continuam carregáveis; tipos/defaults que elas não armazenaram
