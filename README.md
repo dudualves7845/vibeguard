@@ -355,8 +355,5 @@ cobertura e verificações antes de enviar uma alteração.
 
 Baselines antigas continuam carregáveis; tipos/defaults que elas não armazenaram
 só podem ser comparados depois de uma atualização intencional da baseline.
-O histórico das falhas e correções está em [AUDITORIA.md](AUDITORIA.md) e
-[CORRECOES.md](CORRECOES.md).
-
-
-Consulte a [política de auditoria, migração de baseline e permissões MCP](CONSOLIDACAO.md).
+Para o histórico da consolidação, a política de auditoria e o roadmap atual,
+consulte [CONSOLIDACAO.md](CONSOLIDACAO.md) e [ROADMAP.md](ROADMAP.md).
