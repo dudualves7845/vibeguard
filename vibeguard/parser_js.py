@@ -5,7 +5,7 @@ import re
 from typing import List, Optional, Tuple
 
 from .models import FileAnalysis, SymbolInfo
-from .parser_utils import mask_noncode, split_parameters
+from .parser_utils import extract_balanced_group, mask_noncode, split_parameters
 
 
 class JavaScriptTypeScriptParser:
@@ -31,6 +31,10 @@ class JavaScriptTypeScriptParser:
     )
     METHOD_REGEX = re.compile(
         r"""^[ \t]*(?:(?:public|private|protected|static|async|readonly|override)\s+)*([A-Za-z0-9_$]+)\s*\(([\s\S]*?)\)\s*(?::\s*[^\{;]+)?\s*[\{;]"""
+    )
+    TOP_LEVEL_FUNCTION_REGEX = re.compile(
+        r"""^[ \t]*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+\*?\s*([A-Za-z0-9_$]+)(?:<[^>]*>)?\s*\(""",
+        re.MULTILINE,
     )
 
     MULTILINE_IMPORT_REGEX = re.compile(
@@ -256,6 +260,36 @@ class JavaScriptTypeScriptParser:
                             })
 
     @classmethod
+    def _scan_duplicate_top_level_functions(cls, content: str, analysis: FileAnalysis) -> None:
+        masked = mask_noncode(content, "javascript")
+        declared = {}
+        depth = 0
+        cursor = 0
+        for match in cls.TOP_LEVEL_FUNCTION_REGEX.finditer(masked):
+            before = masked[cursor:match.start()]
+            depth += before.count("{") - before.count("}")
+            raw_params = extract_balanced_group(masked, match.end() - 1)
+            close_paren = match.end() + len(raw_params)
+            tail = masked[close_paren + 1:]
+            body_match = re.match(r"\s*(?::\s*(?!\{)[^;{}]+)?\s*\{", tail)
+            if depth == 0 and body_match:
+                body_start = close_paren + 1 + body_match.end() - 1
+                body_end = cls._find_matching_brace(masked, body_start)
+                if body_end >= 0:
+                    name = match.group(1)
+                    line_no = content.count("\n", 0, match.start()) + 1
+                    if name in declared:
+                        analysis.placeholders.append({
+                            "line": line_no,
+                            "kind": "duplicate_declaration",
+                            "text": f"Duplicate definition of '{name}' overwrites earlier declaration at line {declared[name]}",
+                        })
+                    else:
+                        declared[name] = line_no
+            depth += masked[match.start():match.end()].count("{") - masked[match.start():match.end()].count("}")
+            cursor = match.end()
+
+    @classmethod
     def parse(cls, content: str, lines: List[str], analysis: FileAnalysis) -> None:
         code_content = mask_noncode(content, "javascript")
         code_lines = code_content.splitlines()
@@ -268,6 +302,7 @@ class JavaScriptTypeScriptParser:
                 analysis.imports.append(imp)
 
         cls._scan_empty_stubs(content, analysis)
+        cls._scan_duplicate_top_level_functions(content, analysis)
 
         current_class: Optional[str] = None
         brace_depth = 0
