@@ -1,17 +1,24 @@
 """Snapshot engine: Captures baseline architecture signatures to detect AI drift."""
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 import fnmatch
+import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath, PurePosixPath
 import tempfile
+from threading import RLock
 import time
 from typing import Dict, List, Optional, Set, Tuple
 
 from .analyzer import CodeAnalyzer, FileAnalysis
 from .config import GuardConfig
+
+
+_ANALYZER_CACHE_VERSION = 1
+_ANALYSIS_CACHE_MAX_ENTRIES = 10000
 
 
 @dataclass
@@ -89,7 +96,7 @@ class AnalysisError(ValueError):
         self.coverage = {"read_errors": int(phase == "read"), "parser_errors": int(phase == "parser")}
 
 
-def _analyze_single_file(args: Tuple[Path, Path]) -> Optional[Tuple[str, Dict]]:
+def _analyze_single_file(args: Tuple[Path, Path], cache=None) -> Optional[Tuple[str, Dict]]:
     """Helper for concurrent file analysis."""
     root_dir, filepath = args
     phase = "read"
@@ -101,9 +108,20 @@ def _analyze_single_file(args: Tuple[Path, Path]) -> Optional[Tuple[str, Dict]]:
         except UnicodeDecodeError:
             content = filepath.read_text(encoding="latin-1")
 
+        cache_key = (
+            CodeAnalyzer.detect_language(rel_path),
+            hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            _ANALYZER_CACHE_VERSION,
+        )
+        cached = cache.get(rel_path, cache_key) if cache is not None else None
+        if cached is not None:
+            return rel_path, cached
+
         phase = "parser"
         analysis = CodeAnalyzer.analyze_file(rel_path, content)
         data = asdict(analysis)
+        if cache is not None:
+            cache.put(rel_path, cache_key, data)
         return rel_path, data
     except Exception as exc:
         raise AnalysisError(filepath, phase, exc) from exc
@@ -118,6 +136,28 @@ def _scan_error(error):
     raise error
 
 
+class _AnalysisCache:
+    """Bounded, process-local cache of derived per-file analysis metadata."""
+
+    def __init__(self, max_entries: int):
+        self._max_entries = max_entries
+        self._entries = {}
+        self._lock = RLock()
+
+    def get(self, path: str, key: tuple) -> Optional[Dict]:
+        with self._lock:
+            entry = self._entries.get(path)
+            if entry is None or entry[0] != key:
+                return None
+            return deepcopy(entry[1])
+
+    def put(self, path: str, key: tuple, value: Dict) -> None:
+        with self._lock:
+            if path not in self._entries and len(self._entries) >= self._max_entries:
+                return
+            self._entries[path] = (key, deepcopy(value))
+
+
 class SnapshotEngine:
     """Manages creation, storage, and retrieval of architecture snapshots."""
 
@@ -125,6 +165,7 @@ class SnapshotEngine:
         self.root_dir = Path(root_dir).resolve()
         self.config = config or GuardConfig.load_from_file(str(self.root_dir / ".vibeguard.json"))
         self.store_dir = self.root_dir / ".vibeguard"
+        self._analysis_cache = _AnalysisCache(_ANALYSIS_CACHE_MAX_ENTRIES)
 
     def scan_files(self) -> List[Path]:
         """Finds all files in repo matching protected patterns and not ignored."""
@@ -196,13 +237,16 @@ class SnapshotEngine:
         if len(items_to_analyze) <= 4:
             # For very small file counts, process directly without thread overhead
             for item in items_to_analyze:
-                res = _analyze_single_file(item)
+                res = _analyze_single_file(item, self._analysis_cache)
                 if res:
                     files_data[res[0]] = res[1]
         else:
             workers = max_workers or min(32, (os.cpu_count() or 4) * 2)
             with ThreadPoolExecutor(max_workers=workers) as executor:
-                results = executor.map(_analyze_single_file, items_to_analyze)
+                results = executor.map(
+                    lambda item: _analyze_single_file(item, self._analysis_cache),
+                    items_to_analyze,
+                )
                 for res in results:
                     if res:
                         files_data[res[0]] = res[1]

@@ -224,6 +224,12 @@ extensões e diretórios `index` comuns. Aliases como `@/` e `~/` ainda são ace
 sem validar o destino. Em monorepos, os limites entre dependências declaradas
 por pacotes irmãos ainda podem ser aproximados.
 
+Engines mantidos em execução reutilizam análises de arquivos inalterados por
+meio de um cache em memória limitado a 10.000 caminhos por engine. O conteúdo é
+relido e validado por hash em cada snapshot; alterações invalidam a entrada. O
+cache não persiste dados no projeto e não é compartilhado entre processos ou
+engines.
+
 ### 10. Vibe Rewind: Máquina do Tempo para Vibe Coders (`vibeguard rewind`)
 Quando programamos com IA, é comum o modelo realizar alterações destrutivas em vários arquivos simultaneamente, apagar métodos silenciosamente ou gerar arquivos novos desnecessários. O comando tradicional `git checkout` ou `git reset` é perigoso porque pode deletar arquivos sem chance de recuperação ou poluir o histórico do Git com commits de teste.
 
