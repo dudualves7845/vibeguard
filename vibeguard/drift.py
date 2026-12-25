@@ -291,7 +291,9 @@ class DriftEngine:
                     missing_msg = None
                     if lang == "python" and not self.dep_checker.check_python_import(imp, local_packages):
                         missing_msg = (f"Hallucinated Python package import: '{imp}'", f"Module '{imp}' is not in stdlib, installed in env, nor local project.", f"Add '{imp}' to requirements.txt.")
-                    elif lang in ("javascript", "typescript") and not self.dep_checker.check_js_import(imp, local_packages):
+                    elif lang in ("javascript", "typescript") and not self.dep_checker._check_js_import(
+                        imp, local_packages, source_path=rel_path,
+                    ):
                         missing_msg = (f"Hallucinated JS/TS package import: '{imp}'", f"Package '{imp}' is not in package.json nor Node.js built-ins.", f"Run `npm install {imp}`.")
                     elif lang == "go" and not self.dep_checker.check_go_import(imp, local_packages):
                         missing_msg = (f"Hallucinated Go package import: '{imp}'", f"Module '{imp}' is not in Go stdlib, go.mod, nor local packages.", f"Run `go get {imp}`.")

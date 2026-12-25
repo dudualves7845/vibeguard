@@ -9,6 +9,8 @@ import re
 import sys
 from typing import Dict, List, Optional, Set
 
+from .js_resolution import NODE_BUILTINS, _resolve_js_local_import
+
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -42,15 +44,6 @@ PYTHON_STDLIB = {
     "typing", "unicodedata", "unittest", "urllib", "uu", "uuid", "venv", "warnings",
     "wave", "weakref", "webbrowser", "winreg", "winsound", "wsgiref", "xdrlib",
     "xml", "xmlrpc", "zipapp", "zipfile", "zipimport", "zlib", "zoneinfo"
-}
-
-# Common standard JS/Node builtins
-NODE_BUILTINS = {
-    "assert", "buffer", "child_process", "cluster", "crypto", "dgram", "dns", "domain",
-    "events", "fs", "fs/promises", "http", "http2", "https", "net", "os", "path",
-    "perf_hooks", "process", "punycode", "querystring", "readline", "repl", "stream",
-    "string_decoder", "timers", "tls", "trace_events", "tty", "url", "util", "v8",
-    "vm", "wasi", "worker_threads", "zlib"
 }
 
 # Go standard library packages
@@ -314,12 +307,22 @@ class DependencyChecker:
         return False
 
     def check_js_import(self, imp_name: str, local_packages: Set[str]) -> bool:
+        return self._check_js_import(imp_name, local_packages)
+
+    def _check_js_import(
+        self, imp_name: str, local_packages: Set[str], source_path: Optional[str] = None,
+    ) -> bool:
         """Returns True if JS/TS import is legitimate, False if potentially hallucinated."""
         if not imp_name:
             return True
 
-        # Relative or absolute file imports
-        if imp_name.startswith((".", "/", "@/", "~/")):
+        if imp_name.startswith(("./", "../")) or imp_name in (".", ".."):
+            if source_path is None:
+                return True
+            return _resolve_js_local_import(self.project_root, imp_name, source_path)
+
+        # Absolute paths and configured alias forms need project-specific resolver settings.
+        if imp_name.startswith(("/", "@/", "~/")):
             return True
 
         # Node builtins
