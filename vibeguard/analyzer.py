@@ -15,6 +15,7 @@ from .parser_java import JavaParser
 from .parser_js import JavaScriptTypeScriptParser
 from .parser_rust import RustParser
 from .parser_utils import noncode_spans
+from .source_complexity import apply_source_complexity
 
 
 # High entropy or known secret patterns (e.g. AWS, Stripe, Generic API keys)
@@ -99,6 +100,7 @@ class CodeAnalyzer:
         else:
             cls._analyze_generic(lines, analysis)
 
+        apply_source_complexity(content, lang, analysis.symbols)
         return analysis
 
     @classmethod

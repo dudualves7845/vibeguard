@@ -736,6 +736,67 @@ def complex_algorithm(x, y, z):
         fn_sym = next(s for s in analysis.symbols if s.name == "complex_algorithm")
         self.assertGreater(fn_sym.complexity, 5)
 
+    def test_non_python_cyclomatic_complexity_for_supported_languages(self):
+        examples = [
+            (
+                "api.js",
+                "export function check(a, b) { if (a && b) { const text = 'case'; return 1; } return 0; }",
+                "check",
+            ),
+            (
+                "api.go",
+                "package api\nfunc check(a, b bool) int { if a && b { return 1 }; return 0 }",
+                "check",
+            ),
+            (
+                "api.rs",
+                "pub fn check(a: bool, b: bool) -> bool { if a && b { true } else { false } }",
+                "check",
+            ),
+            (
+                "Api.java",
+                "class Api {\n public boolean check(boolean a, boolean b) {\n  if (a && b) { return true; }\n  return false;\n }\n}",
+                "Api.check",
+            ),
+        ]
+        for filepath, source, name in examples:
+            with self.subTest(language=filepath):
+                analysis = CodeAnalyzer.analyze_file(filepath, source)
+                symbol = next(item for item in analysis.symbols if item.name == name)
+                self.assertEqual(symbol.complexity, 3)
+
+        rust_match = CodeAnalyzer.analyze_file(
+            "match.rs", "pub fn classify(value: i32) -> i32 { match value { 0 => 1, _ => 2 } }",
+        )
+        classify = next(item for item in rust_match.symbols if item.name == "classify")
+        self.assertEqual(classify.complexity, 3)
+
+        switch_examples = [
+            (
+                "switch.js",
+                "function choose(value) { switch (value) { case 1: return 1; case 2: return 2; default: return 0; } }",
+                "choose",
+                3,
+            ),
+            (
+                "switch.go",
+                "package api\nfunc choose(value int) int { switch value { case 1: return 1; case 2: return 2; default: return 0 } }",
+                "choose",
+                3,
+            ),
+            (
+                "Api.java",
+                "class Api {\n int choose(int value) { return value > 0 ? 1 : 0; }\n}",
+                "Api.choose",
+                2,
+            ),
+        ]
+        for filepath, source, name, expected in switch_examples:
+            with self.subTest(language=filepath):
+                analysis = CodeAnalyzer.analyze_file(filepath, source)
+                symbol = next(item for item in analysis.symbols if item.name == name)
+                self.assertEqual(symbol.complexity, expected)
+
     def test_duplicate_function_declaration(self):
         code = """
 def fetch_user(user_id):

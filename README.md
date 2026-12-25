@@ -211,6 +211,18 @@ O VibeGuard protege stacks poliglota out-of-the-box:
 
 Python é analisado por AST. Os demais parsers são heurísticos: o VibeGuard não
 substitui compiladores, testes funcionais ou verificadores de tipos dessas linguagens.
+Para Python, a complexidade ciclomática usa a AST. Para JavaScript/TypeScript,
+Go, Rust e Java, o valor é estimado nos corpos reconhecidos de funções e métodos
+a partir de condições, ciclos, alternativas, operadores lógicos e expressões
+condicionais. A regra `max_complexity` funciona nessas cinco linguagens. Macros,
+código gerado, expressões dinâmicas e construções que o parser não reconhece
+podem produzir estimativas incompletas. Confirme decisões de qualidade com as
+ferramentas nativas da linguagem.
+
+Imports relativos JS/TS são verificados a partir do arquivo importador, com
+extensões e diretórios `index` comuns. Aliases como `@/` e `~/` ainda são aceitos
+sem validar o destino. Em monorepos, os limites entre dependências declaradas
+por pacotes irmãos ainda podem ser aproximados.
 
 ### 10. Vibe Rewind: Máquina do Tempo para Vibe Coders (`vibeguard rewind`)
 Quando programamos com IA, é comum o modelo realizar alterações destrutivas em vários arquivos simultaneamente, apagar métodos silenciosamente ou gerar arquivos novos desnecessários. O comando tradicional `git checkout` ou `git reset` é perigoso porque pode deletar arquivos sem chance de recuperação ou poluir o histórico do Git com commits de teste.

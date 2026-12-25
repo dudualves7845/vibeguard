@@ -142,13 +142,14 @@ class Consolidation(unittest.TestCase):
     def test_status_and_coverage(self):
         self.commit()
         self.assertEqual(evaluate_project(self.root, staged=True)[0].status, 'SKIPPED')
-        (self.root / 'file.js').write_text('function f(x) { return x; }')
-        rule = dict(id='cc', rule_type='max_complexity', description='limit')
+        (self.root / 'file.js').write_text('function f(x) { if (x) return 1; return 0; }')
+        rule = dict(id='cc', rule_type='max_complexity', description='limit', parameters={'max': 1})
         config = GuardConfig.from_dict({'rules': [rule]})
         report, _ = evaluate_project(self.root, config)
         self.assertTrue(report.has_blocking_errors)
-        self.assertEqual(report.status, 'INCOMPLETE')
-        self.assertEqual(report.coverage['rules_incompatible'], ['cc'])
+        self.assertEqual(report.status, 'FAIL')
+        self.assertEqual(report.coverage['rules_incompatible'], [])
+        self.assertEqual(report.coverage['rules_applied'], ['cc'])
         self.assertEqual(report.coverage['analyzed'], 2)
         self.assertEqual(report.coverage['files_with_baseline'], 1)
 
@@ -281,9 +282,9 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(self.ci('--json')[0], 1)
         rule['rule_type'] = 'max_complexity'
         policy.write_text(json.dumps({'rules': [rule]}))
-        (self.root / 'file.js').write_text('function f() {return 1;}')
+        (self.root / 'file.js').write_text('function f(x) { if (x) return 1; return 0; }')
         code, raw = self.ci('--json')
-        self.assertEqual((code, json.loads(raw)['status']), (1, 'INCOMPLETE'))
+        self.assertEqual((code, json.loads(raw)['status']), (1, 'FAIL'))
 
     def test_pr_reference_uses_base_commit_instead_of_candidate(self):
         self.commit()
